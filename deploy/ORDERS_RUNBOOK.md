@@ -10,7 +10,7 @@ Paste only the SQL blocks (not the `docker exec` line) into `psql`.
 
 ## Order statuses
 
-In code, `OrderStatus` is: **CREATED**, **PAID**, **IN_PRODUCTION**, **DISPATCHED**. Only the PayFast ITN handler sets **PAID** automatically. Do not invent statuses (there is no **REFUNDED**).
+In code, `OrderStatus` is: **CREATED**, **PAID**, **IN_PRODUCTION**, **DISPATCHED**, and **CANCELLED** (reserved; the API never sets or transitions to **CANCELLED** today). Only the PayFast ITN handler sets **PAID** automatically. Do not invent statuses (there is no **REFUNDED**).
 
 Never set **CREATED → PAID** by hand except in the [reconciliation](#reconciliation-payfast-complete-but-row-still-created) case below.
 
@@ -31,7 +31,7 @@ ORDER BY created_at DESC
 LIMIT 25;
 ```
 
-Single order by ref:
+Single order by ref (use this before fulfilment or rebuilding mail — includes ship-to fields from schema):
 
 ```sql
 SELECT
@@ -41,6 +41,10 @@ SELECT
   name,
   phone,
   ship_method,
+  address_text,
+  paxi_code,
+  paxi_name,
+  paxi_address,
   subtotal_cents,
   shipping_cents,
   total_cents,
@@ -63,6 +67,10 @@ WHERE o.ref = 'SWAG-XXXXXX';
 ## Mark fulfilment progress
 
 After payment is confirmed (**PAID**), move the order through production and dispatch. Always bump `updated_at`.
+
+Load the full order row (including `address_text`, `paxi_*`, and line items) before making or shipping.
+
+**Before** either update below: in the **PayFast merchant dashboard**, confirm this `ref` (`m_payment_id`) has **not** been refunded. Refunds stay **PAID** in Postgres on purpose — **PAID** does not mean safe to fulfil.
 
 **In production:**
 
@@ -125,9 +133,10 @@ FROM orders
 WHERE ref = 'SWAG-XXXXXX';
 ```
 
-3. Check **API ITN logs** on the VPS (Spring container) for that `m_payment_id` — signature failures, validate errors, or downtime explain a missed ITN:
+3. Check **API ITN logs** on the VPS (Spring container) for that `m_payment_id` — signature failures, validate errors, or downtime explain a missed ITN. Compose files live under `/opt/crosswithswag`; run from there:
 
 ```bash
+cd /opt/crosswithswag
 docker compose --env-file deploy/api.env -f docker-compose.prod.yml logs api --tail=200 | grep -i payfast
 ```
 
@@ -142,7 +151,9 @@ WHERE ref = 'SWAG-XXXXXX'
   AND status = 'CREATED';
 ```
 
-5. **Email the buyer** (and include internal `orders@` copy) as you would after a normal paid order — ITN did not run `PaidOrderMailer` for this row.
+If the update reports **`UPDATE 0`**, the row was not still **CREATED** (already **PAID**, wrong `ref`, or typo). Re-run the `SELECT` in step 2. Do **not** run a second `UPDATE` that drops the `AND status = 'CREATED'` guard.
+
+5. **Email the buyer** (and include internal `orders@` copy) as you would after a normal paid order — ITN did not run `PaidOrderMailer` for this row. Use the [single order by ref](#list-recent-orders) query plus line items for addresses and CSV content.
 
 Compare recent **PAID** rows to PayFast (audit):
 
@@ -163,7 +174,7 @@ There is **no** mail-sent column on `orders`. After ITN (or manual reconciliatio
 - A confirmation email to the buyer (`email` on the row), and  
 - A copy to **orders@crosswithswag.co.za** (with CSV on the internal copy when Resend is configured).
 
-If mail is missing, resend manually from `orders@` using order details from the SQL above. Search Gmail for `ref` and the buyer address.
+If mail is missing, resend manually from `orders@` using the single-order and line-item queries above (ship-to + items). Search Gmail for `ref` and the buyer address.
 
 Recent paid orders to spot-check:
 
