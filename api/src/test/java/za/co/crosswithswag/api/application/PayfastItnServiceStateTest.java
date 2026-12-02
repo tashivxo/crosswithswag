@@ -61,6 +61,14 @@ class PayfastItnServiceStateTest {
 	}
 
 	@Test
+	void validItnAfterFailedPaymentMarksPaidAndSendsMail() {
+		Order order = saveOrder("SWAG-FAIL1", OrderStatus.FAILED, null);
+		assertThat(service().handle(signedItn(order.ref(), "410.00"))).isEqualTo(PaymentProvider.ItnVerdict.PAID);
+		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.PAID);
+		assertThat(mail.sent()).hasSize(2);
+	}
+
+	@Test
 	void lateItnForCancelledLeavesStatusAndSkipsMail() {
 		Order order = saveOrder("SWAG-CAN1", OrderStatus.CANCELLED, null);
 		assertThat(service().handle(signedItn(order.ref(), "410.00"))).isEqualTo(PaymentProvider.ItnVerdict.PAID);

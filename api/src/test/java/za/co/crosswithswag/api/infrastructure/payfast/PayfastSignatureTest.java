@@ -34,11 +34,12 @@ class PayfastSignatureTest {
 	}
 
 	/**
-	 * ITN payload example from PayFast notification security section.
-	 * https://developers.payfast.co.za/docs (Example of a Transaction Webhook Payload)
+	 * Mirrors PayFast PHP ITN sample signing for the docs payload table; the table's
+	 * published signature (ad8e7685…) likely used a passphrase we do not have.
+	 * Replace with a captured sandbox ITN fixture once Marcus runs a live sandbox payment.
 	 */
 	@Test
-	void itnGoldenVectorFromPayfastDocs() {
+	void itnSamplePayloadMatchesPhpItnAlgorithm() {
 		Map<String, String> fields = new LinkedHashMap<>();
 		fields.put("m_payment_id", "SuperUnique1");
 		fields.put("pf_payment_id", "1089250");

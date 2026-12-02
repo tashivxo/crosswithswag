@@ -35,6 +35,18 @@ class PayfastItnInvalidValidateTest {
 	}
 
 	@Test
+	void validateInvalidLeavesFailedOrderFailed() {
+		Order order = saveOrder("SWAG-INV3", OrderStatus.FAILED);
+		var service = service((url, form) -> "INVALID");
+
+		assertThat(service.handle(signedItn(order.ref(), "410.00"))).isEqualTo(PaymentProvider.ItnVerdict.INVALID);
+
+		Order saved = repository.findByRef(order.ref()).orElseThrow();
+		assertThat(saved.status()).isEqualTo(OrderStatus.FAILED);
+		assertThat(mail.sent()).isEmpty();
+	}
+
+	@Test
 	void validateInvalidMarksOrderFailedAndRecordsReason() {
 		Order order = saveCreatedOrder("SWAG-INV2");
 		var service = service((url, form) -> "INVALID");
@@ -61,11 +73,15 @@ class PayfastItnInvalidValidateTest {
 	}
 
 	private Order saveCreatedOrder(String ref) {
+		return saveOrder(ref, OrderStatus.CREATED);
+	}
+
+	private Order saveOrder(String ref, OrderStatus status) {
 		Instant now = Instant.now();
 		Order order = new Order(
 				UUID.randomUUID(),
 				ref,
-				OrderStatus.CREATED,
+				status,
 				"buyer@example.com",
 				"Buyer",
 				"082",
