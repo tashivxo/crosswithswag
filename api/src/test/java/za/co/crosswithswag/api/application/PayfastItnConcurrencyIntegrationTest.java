@@ -38,6 +38,7 @@ import za.co.crosswithswag.api.infrastructure.payfast.PayfastPaymentProvider;
 import za.co.crosswithswag.api.infrastructure.payfast.PayfastSignature;
 
 @SpringBootTest(properties = {
+	"app.catalog-path=src/test/resources/catalog.json",
 	"app.payfast.merchant-id=10000100",
 	"app.payfast.merchant-key=merchant-key",
 	"app.payfast.passphrase=concurrent-pass",
@@ -47,7 +48,7 @@ import za.co.crosswithswag.api.infrastructure.payfast.PayfastSignature;
 	"app.payfast.notify-url=http://localhost:8080/v1/payfast/itn",
 	"app.mail.resend-api-key="
 })
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 class PayfastItnConcurrencyIntegrationTest {
 
 	private static final String PASSPHRASE = "concurrent-pass";

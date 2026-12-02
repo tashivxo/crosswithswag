@@ -9,5 +9,7 @@ public interface OrderRepository {
 
 	Optional<Order> findByRef(String ref);
 
+	Optional<Order> findByRefForUpdate(String ref);
+
 	Optional<Order> findByRefAndEmail(String ref, String email);
 }

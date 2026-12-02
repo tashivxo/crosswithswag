@@ -21,6 +21,11 @@ public class InMemoryOrderRepository implements OrderRepository {
 	}
 
 	@Override
+	public Optional<Order> findByRefForUpdate(String ref) {
+		return findByRef(ref);
+	}
+
+	@Override
 	public Optional<Order> findByRefAndEmail(String ref, String email) {
 		return findByRef(ref).filter(o -> o.email().equalsIgnoreCase(email));
 	}

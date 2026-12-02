@@ -32,6 +32,11 @@ public class JpaOrderRepository implements OrderRepository {
 	}
 
 	@Override
+	public Optional<Order> findByRefForUpdate(String ref) {
+		return delegate.findByRefForUpdate(ref).map(this::mapToDomain);
+	}
+
+	@Override
 	public Optional<Order> findByRefAndEmail(String ref, String email) {
 		return delegate.findByRefAndEmailIgnoreCase(ref, email).map(this::mapToDomain);
 	}

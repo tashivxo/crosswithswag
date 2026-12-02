@@ -55,12 +55,16 @@ public class PayfastItnService {
 
 	private PaymentProvider.ItnVerdict persistPaid(Map<String, String> params) {
 		String ref = params.get("m_payment_id");
-		Order order = orderRepository.findByRef(ref).orElse(null);
+		Order order = orderRepository.findByRefForUpdate(ref).orElse(null);
 		if (order == null) {
 			return PaymentProvider.ItnVerdict.IGNORED;
 		}
 		if (order.status() == OrderStatus.PAID) {
 			log.info("PayFast ITN idempotent for ref={}", ref);
+			return PaymentProvider.ItnVerdict.PAID;
+		}
+		if (order.status() != OrderStatus.CREATED) {
+			log.info("PayFast ITN late/ignored for ref={} status={}", ref, order.status());
 			return PaymentProvider.ItnVerdict.PAID;
 		}
 		order.markPaid(params.get("pf_payment_id"), params.toString(), Instant.now());
