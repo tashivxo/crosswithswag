@@ -36,7 +36,10 @@ public class JpaOrderRepository implements OrderRepository {
 	@Override
 	@Transactional
 	public Optional<Order> findByRefForUpdate(String ref) {
-		return delegate.findByRefForUpdate(ref).map(this::mapToDomain);
+		return delegate.findByRefForUpdate(ref).map(entity -> {
+			entity.getLines().size();
+			return mapToDomain(entity);
+		});
 	}
 
 	@Override
