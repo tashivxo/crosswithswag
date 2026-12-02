@@ -245,7 +245,7 @@ v1 geography: **South Africa only** (Paxi + Instant EFT).
 
 Tunnel (Cloudflare Tunnel or ngrok) is **only** for sandbox ITN to a laptop. Do not take live money on a tunnel.
 
-VPS (Nov 2026, Hetzner `46.225.208.93`): Caddy TLS, `docker-compose.prod.yml` (`api` + `postgres`), UFW 22/80/443, secrets in `deploy/api.env` not git. GoDaddy **A** `api` → VPS (see `deploy/DNS_GODADDY.md`). Do not add this hostname to the Vercel project.
+VPS (Nov 2026, Hetzner `46.225.208.93`): Caddy TLS, `docker-compose.prod.yml` (`api` + `postgres`), UFW 22/80/443, secrets in `deploy/api.env` not git. GoDaddy **A** `api` → VPS is **live** (`https://api.crosswithswag.co.za` health UP; see `deploy/DNS_GODADDY.md`). Do not add this hostname to the Vercel project.
 
 ---
 

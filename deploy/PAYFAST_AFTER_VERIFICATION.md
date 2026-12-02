@@ -10,11 +10,11 @@ Edit `/opt/crosswithswag/deploy/api.env` (never commit):
 - `PAYFAST_MERCHANT_KEY` and `PAYFAST_PASSPHRASE` — values from [PayFast developer / sandbox documentation](https://developers.payfast.co.za/docs); set only on the VPS in `deploy/api.env`, not in git or the Next.js bundle.
 - `PAYFAST_SANDBOX=true` — keep this until **Phase 4 live** below.
 
-Restart:
+Reload env (a plain `restart` does **not** re-read `deploy/api.env`):
 
 ```bash
 cd /opt/crosswithswag
-docker compose --env-file deploy/api.env -f docker-compose.prod.yml restart api
+docker compose --env-file deploy/api.env -f docker-compose.prod.yml up -d
 ```
 
 ### Sandbox payment method
@@ -52,7 +52,7 @@ Only **after V4 is promoted to `main`** (`V4_branch` → `DEV` → `SIT` → `ma
 
 If you need to stop checkout on the public domain before switching to live keys:
 
-- Set `PAYFAST_MERCHANT_ID=` (empty) on the VPS and restart the API.
+- Set `PAYFAST_MERCHANT_ID=` (empty) on the VPS, then run `docker compose --env-file deploy/api.env -f docker-compose.prod.yml up -d` (not `restart api` — that skips reloading `api.env`).
 - Checkout returns **400** instead of sending buyers to sandbox PayFast on production URLs.
 
 Do not leave sandbox merchant credentials active against production shop return/cancel URLs after go-live intent.
