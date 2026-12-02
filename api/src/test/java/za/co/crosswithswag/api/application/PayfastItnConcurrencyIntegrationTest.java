@@ -13,6 +13,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,9 +98,10 @@ class PayfastItnConcurrencyIntegrationTest {
 		CountDownLatch start = new CountDownLatch(1);
 		AtomicInteger paidVerdicts = new AtomicInteger();
 		ExecutorService pool = Executors.newFixedThreadPool(2);
+		List<Future<?>> tasks = new ArrayList<>();
 		try {
 			for (int i = 0; i < 2; i++) {
-				pool.submit(() -> {
+				tasks.add(pool.submit(() -> {
 					ready.countDown();
 					try {
 						start.await(5, TimeUnit.SECONDS);
@@ -105,13 +110,19 @@ class PayfastItnConcurrencyIntegrationTest {
 						}
 					} catch (InterruptedException ex) {
 						Thread.currentThread().interrupt();
+						throw new RuntimeException(ex);
 					}
-				});
+				}));
 			}
 			assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
 			start.countDown();
 			pool.shutdown();
 			assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
+			for (Future<?> task : tasks) {
+				task.get();
+			}
+		} catch (ExecutionException ex) {
+			throw new AssertionError("concurrent ITN worker failed", ex.getCause());
 		} finally {
 			pool.shutdownNow();
 		}
