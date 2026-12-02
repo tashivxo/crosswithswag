@@ -42,6 +42,13 @@ class PayfastItnControllerTest {
 	}
 
 	@Test
+	void returnsOkWhenValidateInvalid() throws Exception {
+		when(itnService.handle(anyMap())).thenReturn(PaymentProvider.ItnVerdict.FAILED);
+
+		mockMvc.perform(itnPost()).andExpect(status().isOk());
+	}
+
+	@Test
 	void returnsOkWhenIgnored() throws Exception {
 		when(itnService.handle(anyMap())).thenReturn(PaymentProvider.ItnVerdict.IGNORED);
 

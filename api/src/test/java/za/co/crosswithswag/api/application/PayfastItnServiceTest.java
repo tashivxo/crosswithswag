@@ -7,8 +7,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.ResourceAccessException;
 import za.co.crosswithswag.api.application.mail.PaidOrderMailer;
 import za.co.crosswithswag.api.application.mail.RecordingMailPort;
@@ -87,6 +90,27 @@ class PayfastItnServiceTest {
 	}
 
 	@Test
+	void blankValidateLeavesOrderCreatedAsRetry() {
+		Order order = saveCreatedOrder("SWAG-BLK1", 41_000);
+		Map<String, String> params = signedItn(order.ref(), "410.00");
+
+		assertThat(service((url, form) -> "  ").handle(params)).isEqualTo(PaymentProvider.ItnVerdict.RETRY);
+		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.CREATED);
+		assertThat(mail.sent()).isEmpty();
+	}
+
+	@Test
+	void htmlValidateLeavesOrderCreatedAsRetry() {
+		Order order = saveCreatedOrder("SWAG-HTM1", 41_000);
+		Map<String, String> params = signedItn(order.ref(), "410.00");
+
+		assertThat(service((url, form) -> "<html><body>PayFast error</body></html>").handle(params))
+				.isEqualTo(PaymentProvider.ItnVerdict.RETRY);
+		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.CREATED);
+		assertThat(mail.sent()).isEmpty();
+	}
+
+	@Test
 	void validateTimeoutLeavesOrderCreated() {
 		Order order = saveCreatedOrder("SWAG-TMO1", 41_000);
 		Map<String, String> params = signedItn(order.ref(), "410.00");
@@ -98,6 +122,33 @@ class PayfastItnServiceTest {
 		assertThat(service(timeout).handle(params)).isEqualTo(PaymentProvider.ItnVerdict.RETRY);
 		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.CREATED);
 		assertThat(mail.sent()).isEmpty();
+	}
+
+	@Test
+	void validateRunsOutsidePaidTransaction() {
+		Order order = saveCreatedOrder("SWAG-TX1", 41_000);
+		Map<String, String> params = signedItn(order.ref(), "410.00");
+		AtomicBoolean validateSawTransaction = new AtomicBoolean(true);
+		AtomicBoolean persistRanInTransaction = new AtomicBoolean(false);
+		TransactionOperations transactions = new TransactionOperations() {
+			@Override
+			public <T> T execute(TransactionCallback<T> action) {
+				persistRanInTransaction.set(true);
+				return action.doInTransaction(null);
+			}
+		};
+		PayfastPaymentProvider.ValidateClient client = (url, form) -> {
+			validateSawTransaction.set(persistRanInTransaction.get());
+			return "VALID";
+		};
+		var provider = new PayfastPaymentProvider(props, signature, repository, client);
+		var itnService = new PayfastItnService(
+				repository, provider, new PaidOrderMailer(mail, "orders@crosswithswag.co.za"), transactions);
+
+		assertThat(itnService.handle(params)).isEqualTo(PaymentProvider.ItnVerdict.PAID);
+		assertThat(validateSawTransaction).isFalse();
+		assertThat(persistRanInTransaction).isTrue();
+		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.PAID);
 	}
 
 	@Test

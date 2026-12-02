@@ -113,16 +113,40 @@ public class PayfastPaymentProvider implements PaymentProvider {
 		}
 		String reply;
 		try {
-			reply = validateClient.post(properties.validateUrl(), params);
+			reply = validateClient.post(properties.validateUrl(), withoutSignature(params));
 		} catch (RestClientException ex) {
 			log.warn("PayFast ITN validate call failed for m_payment_id={}", ref, ex);
 			return ItnVerdict.RETRY;
 		}
-		if (reply != null && "VALID".equalsIgnoreCase(reply.trim())) {
+		String body = reply == null ? "" : reply.trim();
+		if ("VALID".equalsIgnoreCase(body)) {
 			return ItnVerdict.PAID;
 		}
-		log.warn("PayFast ITN validate not accepted for m_payment_id={}", ref);
-		return ItnVerdict.FAILED;
+		if ("INVALID".equalsIgnoreCase(body)) {
+			log.warn("PayFast ITN validate INVALID for m_payment_id={} reply={}", ref, replySnippet(reply));
+			return ItnVerdict.FAILED;
+		}
+		log.warn("PayFast ITN validate unexpected for m_payment_id={} reply={}", ref, replySnippet(reply));
+		return ItnVerdict.RETRY;
+	}
+
+	static Map<String, String> withoutSignature(Map<String, String> params) {
+		Map<String, String> body = new LinkedHashMap<>();
+		for (Map.Entry<String, String> entry : params.entrySet()) {
+			if (entry.getKey() != null && "signature".equalsIgnoreCase(entry.getKey())) {
+				continue;
+			}
+			body.put(entry.getKey(), entry.getValue());
+		}
+		return body;
+	}
+
+	static String replySnippet(String reply) {
+		if (reply == null) {
+			return "";
+		}
+		String compact = reply.trim().replaceAll("\\s+", " ");
+		return compact.length() <= 48 ? compact : compact.substring(0, 48);
 	}
 
 	private static ValidateClient validateVia(RestClient restClient) {

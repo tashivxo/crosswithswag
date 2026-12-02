@@ -2,6 +2,9 @@ package za.co.crosswithswag.api.infrastructure.payfast;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -76,16 +79,50 @@ class PayfastPaymentProviderTest {
 
 		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00"))).isEqualTo(PaymentProvider.ItnVerdict.PAID);
 		assertThat(client.url).isEqualTo("https://sandbox.payfast.co.za/eng/query/validate");
+		assertThat(client.form.keySet()).noneMatch(key -> "signature".equalsIgnoreCase(key));
 	}
 
 	@Test
 	void invalidReplyIsFailed() {
 		InMemoryOrderRepository repository = repositoryWith(order());
 		var provider = new PayfastPaymentProvider(
-				sandboxProps(), new PayfastSignature(), repository, (url, form) -> "INVALID");
+				sandboxProps(), new PayfastSignature(), repository, (url, form) -> " INVALID ");
 
 		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00")))
 				.isEqualTo(PaymentProvider.ItnVerdict.FAILED);
+	}
+
+	@Test
+	void blankValidateReplyIsRetry() {
+		InMemoryOrderRepository repository = repositoryWith(order());
+		var provider = new PayfastPaymentProvider(
+				sandboxProps(), new PayfastSignature(), repository, (url, form) -> "  ");
+
+		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00")))
+				.isEqualTo(PaymentProvider.ItnVerdict.RETRY);
+	}
+
+	@Test
+	void htmlValidateReplyIsRetry() {
+		InMemoryOrderRepository repository = repositoryWith(order());
+		var provider = new PayfastPaymentProvider(
+				sandboxProps(),
+				new PayfastSignature(),
+				repository,
+				(url, form) -> "<html><body>error</body></html>");
+
+		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00")))
+				.isEqualTo(PaymentProvider.ItnVerdict.RETRY);
+	}
+
+	@Test
+	void nullValidateReplyIsRetry() {
+		InMemoryOrderRepository repository = repositoryWith(order());
+		var provider = new PayfastPaymentProvider(
+				sandboxProps(), new PayfastSignature(), repository, (url, form) -> null);
+
+		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00")))
+				.isEqualTo(PaymentProvider.ItnVerdict.RETRY);
 	}
 
 	@Test
@@ -131,6 +168,20 @@ class PayfastPaymentProviderTest {
 	}
 
 	@Test
+	void withoutSignatureOmitsSignatureKeysAndKeepsOrder() {
+		Map<String, String> params = new LinkedHashMap<>();
+		params.put("m_payment_id", "SWAG-ABC123");
+		params.put("signature", "abc");
+		params.put("pf_payment_id", "999");
+		params.put("Signature", "ABC");
+		params.put("payment_status", "COMPLETE");
+		params.put("amount_gross", "350.00");
+
+		assertThat(PayfastPaymentProvider.withoutSignature(params).keySet())
+				.containsExactly("m_payment_id", "pf_payment_id", "payment_status", "amount_gross");
+	}
+
+	@Test
 	void restClientPostsFormToSandboxValidateUrl() {
 		InMemoryOrderRepository repository = repositoryWith(order());
 		RestClient.Builder builder = RestClient.builder();
@@ -138,6 +189,12 @@ class PayfastPaymentProviderTest {
 		server.expect(requestTo("https://sandbox.payfast.co.za/eng/query/validate"))
 				.andExpect(method(POST))
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_FORM_URLENCODED))
+				.andExpect(content().string(allOf(
+						containsString("m_payment_id"),
+						containsString("pf_payment_id"),
+						containsString("payment_status"),
+						containsString("amount_gross"),
+						not(containsString("signature=")))))
 				.andRespond(withSuccess("VALID", MediaType.TEXT_PLAIN));
 		var provider = new PayfastPaymentProvider(
 				sandboxProps(), new PayfastSignature(), repository, builder.build());
@@ -218,6 +275,7 @@ class PayfastPaymentProviderTest {
 	private static final class CapturingValidateClient implements PayfastPaymentProvider.ValidateClient {
 		private final String reply;
 		private String url;
+		private Map<String, String> form;
 
 		private CapturingValidateClient(String reply) {
 			this.reply = reply;
@@ -226,6 +284,7 @@ class PayfastPaymentProviderTest {
 		@Override
 		public String post(String validateUrl, Map<String, String> form) {
 			this.url = validateUrl;
+			this.form = form;
 			return reply;
 		}
 	}

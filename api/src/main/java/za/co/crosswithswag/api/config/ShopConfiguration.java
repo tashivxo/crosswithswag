@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 import za.co.crosswithswag.api.application.checkout.CheckoutService;
 import za.co.crosswithswag.api.application.checkout.ShippingCalculator;
@@ -91,8 +93,12 @@ public class ShopConfiguration {
 
 	@Bean
 	PayfastItnService payfastItnService(
-			OrderRepository orderRepository, PaymentProvider paymentProvider, PaidOrderMailer paidOrderMailer) {
-		return new PayfastItnService(orderRepository, paymentProvider, paidOrderMailer);
+			OrderRepository orderRepository,
+			PaymentProvider paymentProvider,
+			PaidOrderMailer paidOrderMailer,
+			PlatformTransactionManager transactionManager) {
+		return new PayfastItnService(
+				orderRepository, paymentProvider, paidOrderMailer, new TransactionTemplate(transactionManager));
 	}
 
 	@Bean

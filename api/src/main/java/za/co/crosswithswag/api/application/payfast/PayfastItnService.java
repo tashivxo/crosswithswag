@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import za.co.crosswithswag.api.application.mail.PaidOrderMailer;
 import za.co.crosswithswag.api.application.order.OrderRepository;
 import za.co.crosswithswag.api.application.payment.PaymentProvider;
@@ -18,15 +18,24 @@ public class PayfastItnService {
 	private final OrderRepository orderRepository;
 	private final PaymentProvider paymentProvider;
 	private final PaidOrderMailer mailer;
+	private final TransactionOperations transactions;
 
 	public PayfastItnService(
 			OrderRepository orderRepository, PaymentProvider paymentProvider, PaidOrderMailer mailer) {
+		this(orderRepository, paymentProvider, mailer, TransactionOperations.withoutTransaction());
+	}
+
+	public PayfastItnService(
+			OrderRepository orderRepository,
+			PaymentProvider paymentProvider,
+			PaidOrderMailer mailer,
+			TransactionOperations transactions) {
 		this.orderRepository = orderRepository;
 		this.paymentProvider = paymentProvider;
 		this.mailer = mailer;
+		this.transactions = transactions;
 	}
 
-	@Transactional
 	public PaymentProvider.ItnVerdict handle(Map<String, String> params) {
 		PaymentProvider.ItnVerdict verdict = paymentProvider.verifyItn(params);
 		if (verdict == PaymentProvider.ItnVerdict.FAILED) {
@@ -41,6 +50,10 @@ public class PayfastItnService {
 			log.info("PayFast ITN ignored m_payment_id={}", params.get("m_payment_id"));
 			return PaymentProvider.ItnVerdict.IGNORED;
 		}
+		return transactions.execute(status -> persistPaid(params));
+	}
+
+	private PaymentProvider.ItnVerdict persistPaid(Map<String, String> params) {
 		String ref = params.get("m_payment_id");
 		Order order = orderRepository.findByRef(ref).orElse(null);
 		if (order == null) {
