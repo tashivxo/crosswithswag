@@ -3,6 +3,7 @@ package za.co.crosswithswag.api.infrastructure.persistence;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import za.co.crosswithswag.api.application.order.OrderRepository;
 import za.co.crosswithswag.api.domain.order.Order;
 import za.co.crosswithswag.api.domain.order.OrderLine;
@@ -27,11 +28,22 @@ public class JpaOrderRepository implements OrderRepository {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	public Optional<Order> findByRef(String ref) {
 		return delegate.findByRef(ref).map(this::mapToDomain);
 	}
 
 	@Override
+	@Transactional
+	public Optional<Order> findByRefForUpdate(String ref) {
+		return delegate.findByRefForUpdate(ref).map(entity -> {
+			entity.getLines().size();
+			return mapToDomain(entity);
+		});
+	}
+
+	@Override
+	@Transactional(readOnly = true)
 	public Optional<Order> findByRefAndEmail(String ref, String email) {
 		return delegate.findByRefAndEmailIgnoreCase(ref, email).map(this::mapToDomain);
 	}

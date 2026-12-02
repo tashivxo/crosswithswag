@@ -1,10 +1,15 @@
 package za.co.crosswithswag.api.config;
 
 import java.io.IOException;
+import java.net.http.HttpClient;
 import java.nio.file.Path;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 import za.co.crosswithswag.api.application.checkout.CheckoutService;
 import za.co.crosswithswag.api.application.checkout.ShippingCalculator;
@@ -79,13 +84,21 @@ public class ShopConfiguration {
 	@Bean
 	PaymentProvider paymentProvider(
 			PayfastProperties properties, PayfastSignature signature, OrderRepository orderRepository) {
-		return new PayfastPaymentProvider(properties, signature, orderRepository);
+		HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+		requestFactory.setReadTimeout(Duration.ofSeconds(10));
+		RestClient restClient = RestClient.builder().requestFactory(requestFactory).build();
+		return new PayfastPaymentProvider(properties, signature, orderRepository, restClient);
 	}
 
 	@Bean
 	PayfastItnService payfastItnService(
-			OrderRepository orderRepository, PaymentProvider paymentProvider, PaidOrderMailer paidOrderMailer) {
-		return new PayfastItnService(orderRepository, paymentProvider, paidOrderMailer);
+			OrderRepository orderRepository,
+			PaymentProvider paymentProvider,
+			PaidOrderMailer paidOrderMailer,
+			PlatformTransactionManager transactionManager) {
+		return new PayfastItnService(
+				orderRepository, paymentProvider, paidOrderMailer, new TransactionTemplate(transactionManager));
 	}
 
 	@Bean
@@ -100,6 +113,14 @@ public class ShopConfiguration {
 		if (resendApiKey == null || resendApiKey.isBlank()) {
 			return new RecordingMailPort();
 		}
-		return new ResendMailPort(RestClient.builder(), resendApiKey, from);
+		HttpClient resendHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+		JdkClientHttpRequestFactory resendRequestFactory = new JdkClientHttpRequestFactory(resendHttp);
+		resendRequestFactory.setReadTimeout(Duration.ofSeconds(8));
+		RestClient resendClient = RestClient.builder()
+				.requestFactory(resendRequestFactory)
+				.baseUrl("https://api.resend.com")
+				.defaultHeader("Authorization", "Bearer " + resendApiKey)
+				.build();
+		return new ResendMailPort(resendClient, from);
 	}
 }

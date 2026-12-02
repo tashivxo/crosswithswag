@@ -1,6 +1,6 @@
 # SWAG Backend Plan (v1)
 
-Status: **v1 API + checkout UI wired; Spring + Postgres on Hetzner VPS (`46.225.208.93`, `/opt/crosswithswag`).** Caddy serves `api.crosswithswag.co.za` once the GoDaddy **A** record exists (see `deploy/DNS_GODADDY.md`). Sandbox/live money still blocked on **PayFast merchant verification** (see `deploy/PAYFAST_AFTER_VERIFICATION.md`). Frontend stays on Vercel; wire `NEXT_PUBLIC_API_URL` per `deploy/VERCEL.md`.
+Status: **v1 API + checkout UI wired; Spring + Postgres on Hetzner VPS (`46.225.208.93`, `/opt/crosswithswag`).** Caddy serves `https://api.crosswithswag.co.za` (TLS live; health UP). PayFast **sandbox** wallet tests use VPS env per `deploy/PAYFAST_AFTER_VERIFICATION.md`; **live** charges after V4 promotion to `main` and live dashboard keys. Frontend stays on Vercel; wire `NEXT_PUBLIC_API_URL` per `deploy/VERCEL.md`.
 
 Canonical for this plan. If this file conflicts with older “gallery not ecommerce” copy, this file wins for **V4 shop checkout**. Production V3.3.3 gallery behaviour is unchanged until V4 is promoted.
 
@@ -245,7 +245,7 @@ v1 geography: **South Africa only** (Paxi + Instant EFT).
 
 Tunnel (Cloudflare Tunnel or ngrok) is **only** for sandbox ITN to a laptop. Do not take live money on a tunnel.
 
-VPS (Nov 2026, Hetzner `46.225.208.93`): Caddy TLS, `docker-compose.prod.yml` (`api` + `postgres`), UFW 22/80/443, secrets in `deploy/api.env` not git. GoDaddy **A** `api` → VPS (see `deploy/DNS_GODADDY.md`). Do not add this hostname to the Vercel project.
+VPS (Nov 2026, Hetzner `46.225.208.93`): Caddy TLS, `docker-compose.prod.yml` (`api` + `postgres`), UFW 22/80/443, secrets in `deploy/api.env` not git. GoDaddy **A** `api` → VPS is **live** (`https://api.crosswithswag.co.za` health UP; see `deploy/DNS_GODADDY.md`). Do not add this hostname to the Vercel project.
 
 ---
 

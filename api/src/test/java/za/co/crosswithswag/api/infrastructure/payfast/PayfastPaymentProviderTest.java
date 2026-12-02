@@ -2,18 +2,37 @@ package za.co.crosswithswag.api.infrastructure.payfast;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.http.HttpMethod.POST;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import za.co.crosswithswag.api.application.order.InMemoryOrderRepository;
 import za.co.crosswithswag.api.application.payfast.PayfastProperties;
+import za.co.crosswithswag.api.application.payment.PaymentProvider;
 import za.co.crosswithswag.api.domain.order.Order;
 import za.co.crosswithswag.api.domain.order.OrderLine;
 import za.co.crosswithswag.api.domain.order.OrderStatus;
 import za.co.crosswithswag.api.domain.order.ShipMethod;
 
 class PayfastPaymentProviderTest {
+
+	private static final String PASSPHRASE = "phrase";
 
 	@Test
 	void returnUrlCarriesOrderRef() {
@@ -22,15 +41,19 @@ class PayfastPaymentProviderTest {
 	}
 
 	@Test
+	void formatAmountConvertsCentsToDecimalString() {
+		assertThat(PayfastPaymentProvider.formatAmount(35_000)).isEqualTo("350.00");
+	}
+
+	@Test
+	void liveCheckoutUsesLiveProcessUrl() {
+		var result = new PayfastPaymentProvider(liveProps(), new PayfastSignature()).createCheckout(order());
+		assertThat(result.redirectUrl()).isEqualTo("https://www.payfast.co.za/eng/process");
+	}
+
+	@Test
 	void checkoutFieldsIncludeSignedReturnUrl() {
-		var props = new PayfastProperties(
-				"10000100",
-				"merchant-key",
-				"phrase",
-				true,
-				"http://localhost:3000/order/confirmed",
-				"http://localhost:3000/checkout",
-				"http://localhost:8080/v1/payfast/itn");
+		var props = sandboxProps();
 		var result = new PayfastPaymentProvider(props, new PayfastSignature()).createCheckout(order());
 		assertThat(result.redirectUrl()).isEqualTo("https://sandbox.payfast.co.za/eng/process");
 		assertThat(result.vendorFields().get("return_url"))
@@ -45,6 +68,196 @@ class PayfastPaymentProviderTest {
 		assertThatThrownBy(() -> new PayfastPaymentProvider(props, new PayfastSignature()).createCheckout(order()))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessageContaining("PayFast");
+	}
+
+	@Test
+	void sandboxValidateUrlIsNotLive() {
+		assertThat(sandboxProps().validateUrl()).isEqualTo("https://sandbox.payfast.co.za/eng/query/validate");
+		assertThat(sandboxProps().validateUrl()).doesNotContain("www.payfast.co.za");
+	}
+
+	@Test
+	void liveValidateUrlUsesPayfastHost() {
+		assertThat(liveProps().validateUrl()).isEqualTo("https://www.payfast.co.za/eng/query/validate");
+		assertThat(liveProps().validateUrl()).doesNotContain("sandbox.payfast.co.za");
+	}
+
+	@Test
+	void validReplyAllowsPaid() {
+		InMemoryOrderRepository repository = repositoryWith(order());
+		CapturingValidateClient client = new CapturingValidateClient(" VALID ");
+		var provider = new PayfastPaymentProvider(sandboxProps(), new PayfastSignature(), repository, client);
+
+		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00"))).isEqualTo(PaymentProvider.ItnVerdict.PAID);
+		assertThat(client.url).isEqualTo("https://sandbox.payfast.co.za/eng/query/validate");
+		assertThat(client.form.keySet()).noneMatch(key -> "signature".equalsIgnoreCase(key));
+	}
+
+	@Test
+	void invalidReplyIsInvalid() {
+		InMemoryOrderRepository repository = repositoryWith(order());
+		var provider = new PayfastPaymentProvider(
+				sandboxProps(), new PayfastSignature(), repository, (url, form) -> " INVALID ");
+
+		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00")))
+				.isEqualTo(PaymentProvider.ItnVerdict.INVALID);
+	}
+
+	@Test
+	void blankValidateReplyIsRetry() {
+		InMemoryOrderRepository repository = repositoryWith(order());
+		var provider = new PayfastPaymentProvider(
+				sandboxProps(), new PayfastSignature(), repository, (url, form) -> "  ");
+
+		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00")))
+				.isEqualTo(PaymentProvider.ItnVerdict.RETRY);
+	}
+
+	@Test
+	void htmlValidateReplyIsRetry() {
+		InMemoryOrderRepository repository = repositoryWith(order());
+		var provider = new PayfastPaymentProvider(
+				sandboxProps(),
+				new PayfastSignature(),
+				repository,
+				(url, form) -> "<html><body>error</body></html>");
+
+		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00")))
+				.isEqualTo(PaymentProvider.ItnVerdict.RETRY);
+	}
+
+	@Test
+	void nullValidateReplyIsRetry() {
+		InMemoryOrderRepository repository = repositoryWith(order());
+		var provider = new PayfastPaymentProvider(
+				sandboxProps(), new PayfastSignature(), repository, (url, form) -> null);
+
+		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00")))
+				.isEqualTo(PaymentProvider.ItnVerdict.RETRY);
+	}
+
+	@Test
+	void validateTimeoutIsRetry() {
+		InMemoryOrderRepository repository = repositoryWith(order());
+		PayfastPaymentProvider.ValidateClient timeout = (url, form) -> {
+			throw new ResourceAccessException("Read timed out");
+		};
+		var provider = new PayfastPaymentProvider(sandboxProps(), new PayfastSignature(), repository, timeout);
+
+		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00")))
+				.isEqualTo(PaymentProvider.ItnVerdict.RETRY);
+	}
+
+	@Test
+	void liveProviderPostsToLiveValidateUrl() {
+		Order liveOrder = order();
+		InMemoryOrderRepository repository = repositoryWith(liveOrder);
+		CapturingValidateClient client = new CapturingValidateClient("VALID");
+		var provider = new PayfastPaymentProvider(liveProps(), new PayfastSignature(), repository, client);
+
+		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00"))).isEqualTo(PaymentProvider.ItnVerdict.PAID);
+		assertThat(client.url).isEqualTo("https://www.payfast.co.za/eng/query/validate");
+	}
+
+	@Test
+	void doesNotValidateWhenSignatureFails() {
+		InMemoryOrderRepository repository = repositoryWith(order());
+		AtomicBoolean called = new AtomicBoolean(false);
+		var provider = new PayfastPaymentProvider(
+				sandboxProps(),
+				new PayfastSignature(),
+				repository,
+				(url, form) -> {
+					called.set(true);
+					return "VALID";
+				});
+		Map<String, String> params = itnParams("SWAG-ABC123", "350.00");
+		params.put("signature", "00000000000000000000000000000000");
+
+		assertThat(provider.verifyItn(params)).isEqualTo(PaymentProvider.ItnVerdict.FAILED);
+		assertThat(called).isFalse();
+	}
+
+	@Test
+	void withoutSignatureOmitsSignatureKeysAndKeepsOrder() {
+		Map<String, String> params = new LinkedHashMap<>();
+		params.put("m_payment_id", "SWAG-ABC123");
+		params.put("signature", "abc");
+		params.put("pf_payment_id", "999");
+		params.put("Signature", "ABC");
+		params.put("payment_status", "COMPLETE");
+		params.put("amount_gross", "350.00");
+
+		assertThat(PayfastPaymentProvider.withoutSignature(params).keySet())
+				.containsExactly("m_payment_id", "pf_payment_id", "payment_status", "amount_gross");
+	}
+
+	@Test
+	void restClientPostsFormToSandboxValidateUrl() {
+		InMemoryOrderRepository repository = repositoryWith(order());
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+		server.expect(requestTo("https://sandbox.payfast.co.za/eng/query/validate"))
+				.andExpect(method(POST))
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_FORM_URLENCODED))
+				.andExpect(content().string(allOf(
+						containsString("m_payment_id"),
+						containsString("pf_payment_id"),
+						containsString("payment_status"),
+						containsString("amount_gross"),
+						not(containsString("signature=")))))
+				.andRespond(withSuccess("VALID", MediaType.TEXT_PLAIN));
+		var provider = new PayfastPaymentProvider(
+				sandboxProps(), new PayfastSignature(), repository, builder.build());
+
+		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00")))
+				.isEqualTo(PaymentProvider.ItnVerdict.PAID);
+		server.verify();
+	}
+
+	private static InMemoryOrderRepository repositoryWith(Order order) {
+		InMemoryOrderRepository repository = new InMemoryOrderRepository();
+		repository.save(order);
+		return repository;
+	}
+
+	private static Map<String, String> signedItn(String ref, String amountGross) {
+		Map<String, String> params = itnParams(ref, amountGross);
+		params.put("signature", new PayfastSignature().forItn(params, PASSPHRASE));
+		return params;
+	}
+
+	private static Map<String, String> itnParams(String ref, String amountGross) {
+		Map<String, String> params = new LinkedHashMap<>();
+		params.put("m_payment_id", ref);
+		params.put("pf_payment_id", "999");
+		params.put("payment_status", "COMPLETE");
+		params.put("item_name", "SWAG order");
+		params.put("amount_gross", amountGross);
+		params.put("merchant_id", "10000100");
+		return params;
+	}
+
+	private static PayfastProperties sandboxProps() {
+		return new PayfastProperties(
+				"10000100",
+				"merchant-key",
+				PASSPHRASE,
+				true,
+				"http://localhost:3000/order/confirmed",
+				"http://localhost:3000/checkout",
+				"http://localhost:8080/v1/payfast/itn");
+	}
+
+	private static PayfastProperties liveProps() {
+		return new PayfastProperties(
+				"10000100",
+				"merchant-key",
+				PASSPHRASE,
+				false,
+				"http://localhost:3000/order/confirmed",
+				"http://localhost:3000/checkout",
+				"http://localhost:8080/v1/payfast/itn");
 	}
 
 	private static Order order() {
@@ -68,5 +281,22 @@ class PayfastPaymentProviderTest {
 				List.of(new OrderLine("express-dispatch-black", "M", 1, 35_000, "PRODUCT EXPRESS", "black")),
 				now,
 				now);
+	}
+
+	private static final class CapturingValidateClient implements PayfastPaymentProvider.ValidateClient {
+		private final String reply;
+		private String url;
+		private Map<String, String> form;
+
+		private CapturingValidateClient(String reply) {
+			this.reply = reply;
+		}
+
+		@Override
+		public String post(String validateUrl, Map<String, String> form) {
+			this.url = validateUrl;
+			this.form = form;
+			return reply;
+		}
 	}
 }

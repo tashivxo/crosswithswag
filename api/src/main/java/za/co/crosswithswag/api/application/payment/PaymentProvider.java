@@ -13,6 +13,8 @@ public interface PaymentProvider {
 	enum ItnVerdict {
 		PAID,
 		IGNORED,
-		FAILED
+		FAILED,
+		INVALID,
+		RETRY
 	}
 }
