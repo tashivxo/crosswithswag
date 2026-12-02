@@ -10,7 +10,7 @@ Paste only the SQL blocks (not the `docker exec` line) into `psql`.
 
 ## Order statuses
 
-In code, `OrderStatus` is: **CREATED**, **PAID**, **IN_PRODUCTION**, **DISPATCHED**, and **CANCELLED** (reserved; the API never sets or transitions to **CANCELLED** today). Only the PayFast ITN handler sets **PAID** automatically. Do not invent statuses (there is no **REFUNDED**).
+In code, `OrderStatus` is: **CREATED**, **FAILED**, **PAID**, **IN_PRODUCTION**, **DISPATCHED**, and **CANCELLED** (reserved; the API never sets or transitions to **CANCELLED** today). The PayFast ITN handler sets **FAILED** when PayFast validate returns `INVALID` on a **CREATED** order; a later valid **COMPLETE** ITN can still move **FAILED → PAID**. Only the ITN handler sets **PAID** automatically. Do not invent statuses (there is no **REFUNDED**).
 
 Never set **CREATED → PAID** by hand except in the [reconciliation](#reconciliation-payfast-complete-but-row-still-created) case below.
 
