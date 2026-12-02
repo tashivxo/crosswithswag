@@ -1,4 +1,4 @@
-# PayFast after merchant verification
+# PayFast sandbox on VPS
 
 The API is live on the VPS. Checkout needs PayFast env vars in `deploy/api.env` on the VPS (never commit).
 
