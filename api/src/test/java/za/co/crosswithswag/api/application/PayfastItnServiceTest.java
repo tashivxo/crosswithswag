@@ -198,7 +198,7 @@ class PayfastItnServiceTest {
 
 	private Map<String, String> signedItn(String ref, String amountGross) {
 		Map<String, String> params = itnParams(ref, amountGross);
-		params.put("signature", signature.sign(params, PASSPHRASE));
+		params.put("signature", signature.forItn(params, PASSPHRASE));
 		return params;
 	}
 

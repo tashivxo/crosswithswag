@@ -1,6 +1,6 @@
 package za.co.crosswithswag.api.web;
 
-import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -26,7 +26,7 @@ class PayfastItnControllerTest {
 
 	@Test
 	void acceptsFormItn() throws Exception {
-		when(itnService.handle(anyMap())).thenReturn(PaymentProvider.ItnVerdict.PAID);
+		when(itnService.handle(any())).thenReturn(PaymentProvider.ItnVerdict.PAID);
 
 		mockMvc.perform(post("/v1/payfast/itn")
 						.contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -36,28 +36,28 @@ class PayfastItnControllerTest {
 
 	@Test
 	void returnsOkWhenSignatureFailed() throws Exception {
-		when(itnService.handle(anyMap())).thenReturn(PaymentProvider.ItnVerdict.FAILED);
+		when(itnService.handle(any())).thenReturn(PaymentProvider.ItnVerdict.FAILED);
 
 		mockMvc.perform(itnPost()).andExpect(status().isOk());
 	}
 
 	@Test
 	void returnsOkWhenValidateInvalid() throws Exception {
-		when(itnService.handle(anyMap())).thenReturn(PaymentProvider.ItnVerdict.FAILED);
+		when(itnService.handle(any())).thenReturn(PaymentProvider.ItnVerdict.FAILED);
 
 		mockMvc.perform(itnPost()).andExpect(status().isOk());
 	}
 
 	@Test
 	void returnsOkWhenIgnored() throws Exception {
-		when(itnService.handle(anyMap())).thenReturn(PaymentProvider.ItnVerdict.IGNORED);
+		when(itnService.handle(any())).thenReturn(PaymentProvider.ItnVerdict.IGNORED);
 
 		mockMvc.perform(itnPost()).andExpect(status().isOk());
 	}
 
 	@Test
 	void returnsServiceUnavailableWhenValidateRetryable() throws Exception {
-		when(itnService.handle(anyMap())).thenReturn(PaymentProvider.ItnVerdict.RETRY);
+		when(itnService.handle(any())).thenReturn(PaymentProvider.ItnVerdict.RETRY);
 
 		mockMvc.perform(itnPost()).andExpect(status().isServiceUnavailable());
 	}

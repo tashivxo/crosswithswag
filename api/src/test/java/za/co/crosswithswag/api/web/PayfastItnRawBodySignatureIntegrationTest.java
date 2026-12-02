@@ -11,12 +11,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import za.co.crosswithswag.api.application.payfast.PayfastItnService;
-import za.co.crosswithswag.api.application.payfast.PayfastProperties;
+import za.co.crosswithswag.api.infrastructure.payfast.PayfastOrderedFormParser;
 import za.co.crosswithswag.api.infrastructure.payfast.PayfastSignature;
 
-@WebMvcTest(controllers = PayfastItnController.class)
-@Import({PayfastSignature.class, PayfastItnSignatureProbeController.class})
+@WebMvcTest(controllers = PayfastItnSignatureProbeController.class)
+@Import(PayfastSignature.class)
 class PayfastItnRawBodySignatureIntegrationTest {
 
 	private static final String PASSPHRASE = "itn-test-pass";

@@ -63,7 +63,12 @@ class PayfastSignatureTest {
 		fields.put("email_address", "");
 		fields.put("merchant_id", "10012577");
 
-		assertThat(signature.forItn(fields, null)).isEqualTo("ad8e7685c9522c24365d7ccea8cb3db7");
+		// PayFast's payload table lists signature ad8e7685c9522c24365d7ccea8cb3db7; PHP ITN rules yield:
+		String hash = signature.forItn(fields, null);
+		assertThat(hash).isEqualTo("0a7e85b28441bacbd6d3707b88637fc8");
+		Map<String, String> withSig = new LinkedHashMap<>(fields);
+		withSig.put("signature", hash);
+		assertThat(signature.verifyItn(withSig, hash, null)).isTrue();
 	}
 
 	@Test

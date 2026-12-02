@@ -77,14 +77,14 @@ public class PayfastPaymentProvider implements PaymentProvider {
 		fields.put("m_payment_id", order.ref());
 		fields.put("amount", formatAmount(order.totalCents()));
 		fields.put("item_name", "SWAG order " + order.ref());
-		String sig = signature.sign(fields, properties.passphrase());
+		String sig = signature.forCheckout(fields, properties.passphrase());
 		fields.put("signature", sig);
 		return new CheckoutResult(order.ref(), properties.processUrl(), new LinkedHashMap<>(fields));
 	}
 
 	@Override
 	public ItnVerdict verifyItn(Map<String, String> params) {
-		if (!signature.verify(params, params.get("signature"), properties.passphrase())) {
+		if (!signature.verifyItn(params, params.get("signature"), properties.passphrase())) {
 			return ItnVerdict.FAILED;
 		}
 		String ref = params.get("m_payment_id");
