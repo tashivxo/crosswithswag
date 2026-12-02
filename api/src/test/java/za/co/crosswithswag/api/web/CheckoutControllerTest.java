@@ -54,6 +54,26 @@ class CheckoutControllerTest {
 	}
 
 	@Test
+	void payfastNotConfiguredReturns400() throws Exception {
+		when(checkoutFacade.checkout(any())).thenThrow(new CheckoutException("PayFast is not configured"));
+
+		mockMvc.perform(post("/v1/checkout")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+								  "name": "Marcus",
+								  "email": "marcus@example.com",
+								  "phone": "082",
+								  "shipMethod": "PAXI_COLLECT",
+								  "paxiCode": "PEP1",
+								  "lines": [{"sku": "express-dispatch-black", "size": "M", "qty": 1}]
+								}
+								"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message").value("PayFast is not configured"));
+	}
+
+	@Test
 	void validationErrorReturns400() throws Exception {
 		when(checkoutFacade.checkout(any())).thenThrow(new CheckoutException("paxi_code is required"));
 

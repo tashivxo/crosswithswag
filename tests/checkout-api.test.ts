@@ -90,6 +90,7 @@ describe("fetchOrderConfirmation", () => {
 describe("payfast url allow-list", () => {
   it("accepts sandbox and live process urls only", () => {
     expect(isPayfastProcessUrl("https://sandbox.payfast.co.za/eng/process")).toBe(true);
+    expect(isPayfastProcessUrl("https://www.payfast.co.za/eng/process")).toBe(true);
     expect(isPayfastProcessUrl("https://evil.example/eng/process")).toBe(false);
   });
 });

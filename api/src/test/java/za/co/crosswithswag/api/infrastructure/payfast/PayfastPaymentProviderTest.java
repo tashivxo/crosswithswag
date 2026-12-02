@@ -41,6 +41,17 @@ class PayfastPaymentProviderTest {
 	}
 
 	@Test
+	void formatAmountConvertsCentsToDecimalString() {
+		assertThat(PayfastPaymentProvider.formatAmount(35_000)).isEqualTo("350.00");
+	}
+
+	@Test
+	void liveCheckoutUsesLiveProcessUrl() {
+		var result = new PayfastPaymentProvider(liveProps(), new PayfastSignature()).createCheckout(order());
+		assertThat(result.redirectUrl()).isEqualTo("https://www.payfast.co.za/eng/process");
+	}
+
+	@Test
 	void checkoutFieldsIncludeSignedReturnUrl() {
 		var props = sandboxProps();
 		var result = new PayfastPaymentProvider(props, new PayfastSignature()).createCheckout(order());
