@@ -84,7 +84,7 @@ public class PayfastItnService {
 			log.info("PayFast ITN idempotent for ref={}", ref);
 			return PaymentProvider.ItnVerdict.PAID;
 		}
-		if (order.status() != OrderStatus.CREATED) {
+		if (order.status() != OrderStatus.CREATED && order.status() != OrderStatus.FAILED) {
 			log.info("PayFast ITN late/ignored for ref={} status={}", ref, order.status());
 			return PaymentProvider.ItnVerdict.PAID;
 		}
@@ -100,11 +100,19 @@ public class PayfastItnService {
 			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 				@Override
 				public void afterCommit() {
-					mailer.sendPaidMails(order);
+					try {
+						mailer.sendPaidMails(order);
+					} catch (RuntimeException ex) {
+						log.error("PayFast ITN paid mail failed ref={}", order.ref(), ex);
+					}
 				}
 			});
 		} else {
-			mailer.sendPaidMails(order);
+			try {
+				mailer.sendPaidMails(order);
+			} catch (RuntimeException ex) {
+				log.error("PayFast ITN paid mail failed ref={}", order.ref(), ex);
+			}
 		}
 	}
 }
