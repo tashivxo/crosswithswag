@@ -4,3 +4,4 @@
 2. **Server** — `/opt/crosswithswag`, `bootstrap-vps.sh` once, then `docker compose --env-file deploy/api.env -f docker-compose.prod.yml up -d --build`.
 3. **Vercel** — [`VERCEL.md`](VERCEL.md): `NEXT_PUBLIC_API_URL=https://api.crosswithswag.co.za` on V4 preview.
 4. **PayFast** — [`PAYFAST_AFTER_VERIFICATION.md`](PAYFAST_AFTER_VERIFICATION.md) when Marcus’s merchant account clears.
+5. **Orders (no admin UI)** — [`ORDERS_RUNBOOK.md`](ORDERS_RUNBOOK.md): Postgres + PayFast handling for staff.
