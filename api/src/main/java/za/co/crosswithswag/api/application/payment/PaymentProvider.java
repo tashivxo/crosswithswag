@@ -14,6 +14,7 @@ public interface PaymentProvider {
 		PAID,
 		IGNORED,
 		FAILED,
+		INVALID,
 		RETRY
 	}
 }

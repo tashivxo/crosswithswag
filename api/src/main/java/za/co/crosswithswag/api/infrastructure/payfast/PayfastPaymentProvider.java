@@ -14,6 +14,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import za.co.crosswithswag.api.application.checkout.CheckoutResult;
 import za.co.crosswithswag.api.application.order.OrderRepository;
+import za.co.crosswithswag.api.application.payfast.PayfastItnBadRequestException;
 import za.co.crosswithswag.api.application.payfast.PayfastProperties;
 import za.co.crosswithswag.api.application.payment.PaymentProvider;
 import za.co.crosswithswag.api.domain.order.Order;
@@ -87,6 +88,12 @@ public class PayfastPaymentProvider implements PaymentProvider {
 		if (!signature.verifyItn(params, params.get("signature"), properties.passphrase())) {
 			return ItnVerdict.FAILED;
 		}
+		String merchantId = params.get("merchant_id");
+		if (merchantId == null
+				|| properties.merchantId() == null
+				|| !merchantId.trim().equals(properties.merchantId().trim())) {
+			return ItnVerdict.FAILED;
+		}
 		String ref = params.get("m_payment_id");
 		if (ref == null || orderRepository == null) {
 			return ItnVerdict.IGNORED;
@@ -124,7 +131,7 @@ public class PayfastPaymentProvider implements PaymentProvider {
 		}
 		if ("INVALID".equalsIgnoreCase(body)) {
 			log.warn("PayFast ITN validate INVALID for m_payment_id={} reply={}", ref, replySnippet(reply));
-			return ItnVerdict.FAILED;
+			return ItnVerdict.INVALID;
 		}
 		log.warn("PayFast ITN validate unexpected for m_payment_id={} reply={}", ref, replySnippet(reply));
 		return ItnVerdict.RETRY;
@@ -163,9 +170,19 @@ public class PayfastPaymentProvider implements PaymentProvider {
 	}
 
 	private static boolean amountsMatch(int totalCents, String amountGross) {
-		return formatAmount(totalCents).equals(new BigDecimal(amountGross.trim())
-				.setScale(2, RoundingMode.HALF_UP)
-				.toPlainString());
+		final BigDecimal gross;
+		try {
+			gross = new BigDecimal(amountGross.trim());
+		} catch (NumberFormatException ex) {
+			throw new PayfastItnBadRequestException("amount_gross invalid");
+		}
+		BigDecimal expected =
+				BigDecimal.valueOf(totalCents, 2).setScale(2, RoundingMode.UNNECESSARY);
+		try {
+			return gross.setScale(2, RoundingMode.UNNECESSARY).compareTo(expected) == 0;
+		} catch (ArithmeticException ex) {
+			return false;
+		}
 	}
 
 	static String formatAmount(int totalCents) {

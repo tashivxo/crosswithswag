@@ -27,7 +27,7 @@ public class ResendMailPort implements MailPort {
 		this.from = from;
 	}
 
-	ResendMailPort(RestClient client, String from) {
+	public ResendMailPort(RestClient client, String from) {
 		this.client = client;
 		this.from = from;
 	}

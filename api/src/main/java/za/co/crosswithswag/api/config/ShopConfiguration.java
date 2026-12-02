@@ -113,6 +113,14 @@ public class ShopConfiguration {
 		if (resendApiKey == null || resendApiKey.isBlank()) {
 			return new RecordingMailPort();
 		}
-		return new ResendMailPort(RestClient.builder(), resendApiKey, from);
+		HttpClient resendHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+		JdkClientHttpRequestFactory resendRequestFactory = new JdkClientHttpRequestFactory(resendHttp);
+		resendRequestFactory.setReadTimeout(Duration.ofSeconds(8));
+		RestClient resendClient = RestClient.builder()
+				.requestFactory(resendRequestFactory)
+				.baseUrl("https://api.resend.com")
+				.defaultHeader("Authorization", "Bearer " + resendApiKey)
+				.build();
+		return new ResendMailPort(resendClient, from);
 	}
 }

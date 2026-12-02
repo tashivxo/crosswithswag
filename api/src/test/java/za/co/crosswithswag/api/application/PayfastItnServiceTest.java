@@ -80,12 +80,12 @@ class PayfastItnServiceTest {
 	}
 
 	@Test
-	void invalidValidateLeavesOrderCreated() {
+	void invalidValidateMarksOrderFailed() {
 		Order order = saveCreatedOrder("SWAG-INV1", 41_000);
 		Map<String, String> params = signedItn(order.ref(), "410.00");
 
-		assertThat(service((url, form) -> "INVALID").handle(params)).isEqualTo(PaymentProvider.ItnVerdict.FAILED);
-		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.CREATED);
+		assertThat(service((url, form) -> "INVALID").handle(params)).isEqualTo(PaymentProvider.ItnVerdict.INVALID);
+		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.FAILED);
 		assertThat(mail.sent()).isEmpty();
 	}
 

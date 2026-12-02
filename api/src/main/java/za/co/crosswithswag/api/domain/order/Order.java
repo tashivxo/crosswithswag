@@ -154,6 +154,12 @@ public class Order {
 		this.updatedAt = now;
 	}
 
+	public void markPaymentFailed(String reason, String itnPayload, Instant now) {
+		this.status = OrderStatus.FAILED;
+		this.payfastItnPayload = reason + " | " + itnPayload;
+		this.updatedAt = now;
+	}
+
 	public void setStatus(OrderStatus status, Instant now) {
 		this.status = status;
 		this.updatedAt = now;

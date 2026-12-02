@@ -94,13 +94,13 @@ class PayfastPaymentProviderTest {
 	}
 
 	@Test
-	void invalidReplyIsFailed() {
+	void invalidReplyIsInvalid() {
 		InMemoryOrderRepository repository = repositoryWith(order());
 		var provider = new PayfastPaymentProvider(
 				sandboxProps(), new PayfastSignature(), repository, (url, form) -> " INVALID ");
 
 		assertThat(provider.verifyItn(signedItn("SWAG-ABC123", "350.00")))
-				.isEqualTo(PaymentProvider.ItnVerdict.FAILED);
+				.isEqualTo(PaymentProvider.ItnVerdict.INVALID);
 	}
 
 	@Test

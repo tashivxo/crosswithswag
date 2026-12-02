@@ -43,7 +43,7 @@ class PayfastItnInvalidValidateTest {
 
 		Order saved = repository.findByRef(order.ref()).orElseThrow();
 		assertThat(saved.status()).isEqualTo(OrderStatus.FAILED);
-		assertThat(saved.payfastItnPayload()).contains("INVALID");
+		assertThat(saved.payfastItnPayload()).contains("PayFast validate INVALID");
 		assertThat(mail.sent()).isEmpty();
 	}
 
