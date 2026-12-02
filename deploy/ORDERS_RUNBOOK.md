@@ -12,7 +12,7 @@ Paste only the SQL blocks (not the `docker exec` line) into `psql`.
 
 In code, `OrderStatus` is: **CREATED**, **FAILED**, **PAID**, **IN_PRODUCTION**, **DISPATCHED**, and **CANCELLED** (reserved; the API never sets or transitions to **CANCELLED** today). The PayFast ITN handler sets **FAILED** when PayFast validate returns `INVALID` on a **CREATED** order; a later valid **COMPLETE** ITN can still move **FAILED → PAID**. Only the ITN handler sets **PAID** automatically. Do not invent statuses (there is no **REFUNDED**).
 
-Never set **CREATED → PAID** by hand except in the [reconciliation](#reconciliation-payfast-complete-but-row-still-created) case below.
+Never set **CREATED → PAID** (or **FAILED → PAID**) by hand except in the [reconciliation](#reconciliation-payfast-complete-but-row-still-created-or-failed) case below.
 
 ## List recent orders
 
@@ -120,12 +120,12 @@ WHERE status = 'CREATED'
 ORDER BY created_at;
 ```
 
-## Reconciliation: PayFast complete but row still CREATED
+## Reconciliation: PayFast complete but row still CREATED or FAILED
 
 PayFast `m_payment_id` is the order **`ref`** (e.g. `SWAG-ABC123`).
 
 1. In PayFast, find the completed payment and note `m_payment_id`, `pf_payment_id`, and `amount_gross` (ZAR).
-2. In Postgres, confirm the order is still **CREATED** and `total_cents` matches PayFast (e.g. R410.00 → `41000`):
+2. In Postgres, confirm the order is still **CREATED** or **FAILED** and `total_cents` matches PayFast (e.g. R410.00 → `41000`):
 
 ```sql
 SELECT ref, status, total_cents, payfast_payment_id, created_at
@@ -148,10 +148,10 @@ SET status = 'PAID',
     payfast_payment_id = 'PASTE_PF_PAYMENT_ID_FROM_PAYFAST',
     updated_at = NOW()
 WHERE ref = 'SWAG-XXXXXX'
-  AND status = 'CREATED';
+  AND status IN ('CREATED', 'FAILED');
 ```
 
-If the update reports **`UPDATE 0`**, the row was not still **CREATED** (already **PAID**, wrong `ref`, or typo). Re-run the `SELECT` in step 2. Do **not** run a second `UPDATE` that drops the `AND status = 'CREATED'` guard.
+If the update reports **`UPDATE 0`**, the row was not still **CREATED** or **FAILED** (already **PAID**, wrong `ref`, or typo). Re-run the `SELECT` in step 2. Do **not** run a second `UPDATE` that drops the `AND status IN ('CREATED', 'FAILED')` guard.
 
 5. **Email the buyer** (and include internal `orders@` copy) as you would after a normal paid order — ITN did not run `PaidOrderMailer` for this row. Use the [single order by ref](#list-recent-orders) query plus line items for addresses and CSV content.
 
