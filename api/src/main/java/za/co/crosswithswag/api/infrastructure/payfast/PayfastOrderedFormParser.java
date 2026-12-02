@@ -1,9 +1,10 @@
 package za.co.crosswithswag.api.infrastructure.payfast;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.springframework.web.util.UriUtils;
 
 public final class PayfastOrderedFormParser {
 
@@ -26,6 +27,10 @@ public final class PayfastOrderedFormParser {
 	}
 
 	private static String decode(String value) {
-		return UriUtils.decode(value, StandardCharsets.UTF_8);
+		try {
+			return URLDecoder.decode(value, StandardCharsets.UTF_8.name());
+		} catch (UnsupportedEncodingException ex) {
+			throw new IllegalStateException(ex);
+		}
 	}
 }
