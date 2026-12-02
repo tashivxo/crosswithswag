@@ -5,6 +5,13 @@ import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import za.co.crosswithswag.api.application.checkout.CheckoutResult;
 import za.co.crosswithswag.api.application.order.OrderRepository;
 import za.co.crosswithswag.api.application.payfast.PayfastProperties;
@@ -13,19 +20,44 @@ import za.co.crosswithswag.api.domain.order.Order;
 
 public class PayfastPaymentProvider implements PaymentProvider {
 
+	private static final Logger log = LoggerFactory.getLogger(PayfastPaymentProvider.class);
+
+	@FunctionalInterface
+	public interface ValidateClient {
+		String post(String validateUrl, Map<String, String> form);
+	}
+
 	private final PayfastProperties properties;
 	private final PayfastSignature signature;
 	private final OrderRepository orderRepository;
+	private final ValidateClient validateClient;
 
 	public PayfastPaymentProvider(PayfastProperties properties, PayfastSignature signature) {
-		this(properties, signature, null);
+		this(properties, signature, null, (ValidateClient) null);
 	}
 
 	public PayfastPaymentProvider(
 			PayfastProperties properties, PayfastSignature signature, OrderRepository orderRepository) {
+		this(properties, signature, orderRepository, (ValidateClient) null);
+	}
+
+	public PayfastPaymentProvider(
+			PayfastProperties properties,
+			PayfastSignature signature,
+			OrderRepository orderRepository,
+			RestClient restClient) {
+		this(properties, signature, orderRepository, restClient == null ? null : validateVia(restClient));
+	}
+
+	public PayfastPaymentProvider(
+			PayfastProperties properties,
+			PayfastSignature signature,
+			OrderRepository orderRepository,
+			ValidateClient validateClient) {
 		this.properties = properties;
 		this.signature = signature;
 		this.orderRepository = orderRepository;
+		this.validateClient = validateClient;
 	}
 
 	@Override
@@ -71,7 +103,39 @@ public class PayfastPaymentProvider implements PaymentProvider {
 		if (!"COMPLETE".equalsIgnoreCase(status)) {
 			return ItnVerdict.IGNORED;
 		}
-		return ItnVerdict.PAID;
+		return confirmWithPayfast(params, ref);
+	}
+
+	private ItnVerdict confirmWithPayfast(Map<String, String> params, String ref) {
+		if (validateClient == null) {
+			log.warn("PayFast ITN validate client missing for m_payment_id={}", ref);
+			return ItnVerdict.RETRY;
+		}
+		String reply;
+		try {
+			reply = validateClient.post(properties.validateUrl(), params);
+		} catch (RestClientException ex) {
+			log.warn("PayFast ITN validate call failed for m_payment_id={}", ref, ex);
+			return ItnVerdict.RETRY;
+		}
+		if (reply != null && "VALID".equalsIgnoreCase(reply.trim())) {
+			return ItnVerdict.PAID;
+		}
+		log.warn("PayFast ITN validate not accepted for m_payment_id={}", ref);
+		return ItnVerdict.FAILED;
+	}
+
+	private static ValidateClient validateVia(RestClient restClient) {
+		return (url, form) -> {
+			MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
+			form.forEach(body::add);
+			return restClient.post()
+					.uri(url)
+					.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+					.body(body)
+					.retrieve()
+					.body(String.class);
+		};
 	}
 
 	private static boolean amountsMatch(int totalCents, String amountGross) {

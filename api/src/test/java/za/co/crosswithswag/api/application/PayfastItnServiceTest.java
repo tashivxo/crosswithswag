@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.client.ResourceAccessException;
 import za.co.crosswithswag.api.application.mail.PaidOrderMailer;
 import za.co.crosswithswag.api.application.mail.RecordingMailPort;
 import za.co.crosswithswag.api.application.order.InMemoryOrderRepository;
@@ -27,7 +28,7 @@ class PayfastItnServiceTest {
 	private static final String PASSPHRASE = "testphrase";
 
 	private InMemoryOrderRepository repository;
-	private PayfastItnService itnService;
+	private PayfastProperties props;
 	private PayfastSignature signature;
 	private RecordingMailPort mail;
 
@@ -36,7 +37,7 @@ class PayfastItnServiceTest {
 		repository = new InMemoryOrderRepository();
 		signature = new PayfastSignature();
 		mail = new RecordingMailPort();
-		var props = new PayfastProperties(
+		props = new PayfastProperties(
 				"10000100",
 				"merchant-key",
 				PASSPHRASE,
@@ -44,18 +45,14 @@ class PayfastItnServiceTest {
 				"http://localhost:3000/order/confirmed",
 				"http://localhost:3000/checkout",
 				"http://localhost:8080/v1/payfast/itn");
-		var provider = new PayfastPaymentProvider(props, signature, repository);
-		itnService = new PayfastItnService(
-				repository, provider, new PaidOrderMailer(mail, "orders@crosswithswag.co.za"));
 	}
 
 	@Test
 	void paidWhenSignatureValidAndAmountMatches() {
 		Order order = saveCreatedOrder("SWAG-PAID1", 41_000);
-		Map<String, String> params = itnParams(order.ref(), "410.00");
-		params.put("signature", signature.sign(params, PASSPHRASE));
+		Map<String, String> params = signedItn(order.ref(), "410.00");
 
-		var result = itnService.handle(params);
+		var result = service(validClient()).handle(params);
 		assertThat(result).isEqualTo(PaymentProvider.ItnVerdict.PAID);
 		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.PAID);
 		assertThat(mail.sent()).hasSize(2);
@@ -67,17 +64,40 @@ class PayfastItnServiceTest {
 		Map<String, String> params = itnParams("SWAG-FAIL1", "410.00");
 		params.put("signature", "00000000000000000000000000000000");
 
-		assertThat(itnService.handle(params)).isEqualTo(PaymentProvider.ItnVerdict.FAILED);
+		assertThat(service(validClient()).handle(params)).isEqualTo(PaymentProvider.ItnVerdict.FAILED);
 	}
 
 	@Test
 	void ignoredWhenAmountMismatch() {
 		Order order = saveCreatedOrder("SWAG-IGN1", 41_000);
-		Map<String, String> params = itnParams(order.ref(), "1.00");
-		params.put("signature", signature.sign(params, PASSPHRASE));
+		Map<String, String> params = signedItn(order.ref(), "1.00");
 
-		assertThat(itnService.handle(params)).isEqualTo(PaymentProvider.ItnVerdict.IGNORED);
+		assertThat(service(validClient()).handle(params)).isEqualTo(PaymentProvider.ItnVerdict.IGNORED);
 		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.CREATED);
+	}
+
+	@Test
+	void invalidValidateLeavesOrderCreated() {
+		Order order = saveCreatedOrder("SWAG-INV1", 41_000);
+		Map<String, String> params = signedItn(order.ref(), "410.00");
+
+		assertThat(service((url, form) -> "INVALID").handle(params)).isEqualTo(PaymentProvider.ItnVerdict.FAILED);
+		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.CREATED);
+		assertThat(mail.sent()).isEmpty();
+	}
+
+	@Test
+	void validateTimeoutLeavesOrderCreated() {
+		Order order = saveCreatedOrder("SWAG-TMO1", 41_000);
+		Map<String, String> params = signedItn(order.ref(), "410.00");
+
+		PayfastPaymentProvider.ValidateClient timeout = (url, form) -> {
+			throw new ResourceAccessException("Read timed out");
+		};
+
+		assertThat(service(timeout).handle(params)).isEqualTo(PaymentProvider.ItnVerdict.RETRY);
+		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.CREATED);
+		assertThat(mail.sent()).isEmpty();
 	}
 
 	@Test
@@ -85,11 +105,20 @@ class PayfastItnServiceTest {
 		Order order = saveCreatedOrder("SWAG-IDEM1", 41_000);
 		order.markPaid("pf-1", "{}", Instant.now());
 		repository.save(order);
-		Map<String, String> params = itnParams(order.ref(), "410.00");
-		params.put("signature", signature.sign(params, PASSPHRASE));
+		Map<String, String> params = signedItn(order.ref(), "410.00");
 
-		assertThat(itnService.handle(params)).isEqualTo(PaymentProvider.ItnVerdict.PAID);
+		assertThat(service(validClient()).handle(params)).isEqualTo(PaymentProvider.ItnVerdict.PAID);
 		assertThat(mail.sent()).isEmpty();
+	}
+
+	private PayfastItnService service(PayfastPaymentProvider.ValidateClient validateClient) {
+		var provider = new PayfastPaymentProvider(props, signature, repository, validateClient);
+		return new PayfastItnService(
+				repository, provider, new PaidOrderMailer(mail, "orders@crosswithswag.co.za"));
+	}
+
+	private static PayfastPaymentProvider.ValidateClient validClient() {
+		return (url, form) -> "VALID";
 	}
 
 	private Order saveCreatedOrder(String ref, int totalCents) {
@@ -114,6 +143,12 @@ class PayfastItnServiceTest {
 				now,
 				now);
 		return repository.save(order);
+	}
+
+	private Map<String, String> signedItn(String ref, String amountGross) {
+		Map<String, String> params = itnParams(ref, amountGross);
+		params.put("signature", signature.sign(params, PASSPHRASE));
+		return params;
 	}
 
 	private Map<String, String> itnParams(String ref, String amountGross) {

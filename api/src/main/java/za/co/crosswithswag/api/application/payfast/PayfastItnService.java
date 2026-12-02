@@ -30,7 +30,11 @@ public class PayfastItnService {
 	public PaymentProvider.ItnVerdict handle(Map<String, String> params) {
 		PaymentProvider.ItnVerdict verdict = paymentProvider.verifyItn(params);
 		if (verdict == PaymentProvider.ItnVerdict.FAILED) {
-			log.warn("PayFast ITN signature failed for m_payment_id={}", params.get("m_payment_id"));
+			log.warn("PayFast ITN failed for m_payment_id={}", params.get("m_payment_id"));
+			return verdict;
+		}
+		if (verdict == PaymentProvider.ItnVerdict.RETRY) {
+			log.warn("PayFast ITN validate unavailable for m_payment_id={}", params.get("m_payment_id"));
 			return verdict;
 		}
 		if (verdict != PaymentProvider.ItnVerdict.PAID) {
