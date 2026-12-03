@@ -6,8 +6,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { Reveal } from "@/components/v3/Reveal";
+import { AtcPhaseLabel } from "@/components/v4/cart/AtcPhaseLabel";
 import { productPage } from "@/lib/copy";
 import { ShopCard } from "@/components/v4/shop/ShopCard";
+import { useAtcPhase } from "@/lib/v4/cart/use-atc-phase";
 import { useCart } from "@/lib/v4/cart/CartProvider";
 import { INITIAL_SIZE, stripSizeParam } from "@/lib/v4/pdp-url";
 import {
@@ -193,6 +195,9 @@ function PurchasePanel({
   onSelectColourway: (slug: string) => void;
 }) {
   const { addLine } = useCart();
+  const { phase, isLocked, activate } = useAtcPhase(() => {
+    if (selectedSize) addLine(product, selectedSize);
+  });
   const mainAtcRef = useRef<HTMLButtonElement>(null);
   const [mainAtcInView, setMainAtcInView] = useState<boolean | null>(null);
   useEffect(() => {
@@ -208,11 +213,29 @@ function PurchasePanel({
   const soldOut = selectedSize ? isSizeSoldOut(product, selectedSize) : false;
   const needsSize = selectedSize === null;
   const canAdd = selectedSize !== null && !soldOut;
-  const atcLabel = !selectedSize
+  const busy = phase === "adding" || phase === "added";
+  const atcUnavailable = needsSize || isLocked;
+  const idleLabel = !selectedSize
     ? productPage.selectSize
     : soldOut
       ? productPage.soldOutIn(selectedSize)
       : productPage.addToCart;
+  const atcLabel =
+    phase === "adding"
+      ? productPage.adding
+      : phase === "added"
+        ? productPage.added
+        : idleLabel;
+  const liveAnnouncement =
+    phase === "adding"
+      ? productPage.adding
+      : phase === "added"
+        ? productPage.added
+        : "";
+  const onAtcClick = () => {
+    if (!canAdd || isLocked) return;
+    activate();
+  };
 
   return (
     <div className="pdp-panel">
@@ -284,16 +307,21 @@ function PurchasePanel({
         </span>
       ) : null}
 
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </span>
+
       <button
         type="button"
         ref={mainAtcRef}
         className="btn btn--clay pdp-atc"
         disabled={soldOut}
-        aria-disabled={needsSize || undefined}
+        aria-busy={busy || undefined}
+        aria-disabled={atcUnavailable || undefined}
         aria-describedby={needsSize ? SIZE_HINT_ID : undefined}
-        onClick={() => canAdd && selectedSize && addLine(product, selectedSize)}
+        onClick={onAtcClick}
       >
-        {atcLabel}
+        <AtcPhaseLabel text={atcLabel} align="center" />
       </button>
 
       <div className="pdp-notes">
@@ -312,11 +340,12 @@ function PurchasePanel({
           type="button"
           className="btn btn--clay pdp-sticky__atc"
           disabled={soldOut}
-          aria-disabled={needsSize || undefined}
+          aria-busy={busy || undefined}
+          aria-disabled={atcUnavailable || undefined}
           aria-describedby={needsSize ? SIZE_HINT_ID : undefined}
-          onClick={() => canAdd && selectedSize && addLine(product, selectedSize)}
+          onClick={onAtcClick}
         >
-          {atcLabel}
+          <AtcPhaseLabel text={atcLabel} align="center" />
         </button>
       </div>
     </div>

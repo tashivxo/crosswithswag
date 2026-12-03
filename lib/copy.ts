@@ -129,6 +129,8 @@ export const productPage = {
   soldOutSuffix: "sold out",
   soldOutIn: (size: string) => `sold out in ${size}`,
   addToCart: "add to cart →",
+  adding: "adding…",
+  added: "added",
   notFound: "product not found.",
   kicker: (index: string, total: string) => `[ shirt ${index} of ${total} ]`,
   badge: "open year round",

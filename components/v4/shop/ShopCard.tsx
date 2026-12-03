@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { AtcPhaseLabel } from "@/components/v4/cart/AtcPhaseLabel";
+import { productPage } from "@/lib/copy";
+import { useAtcPhase } from "@/lib/v4/cart/use-atc-phase";
 import { useCart } from "@/lib/v4/cart/CartProvider";
 import {
   formatPrice,
@@ -17,8 +20,6 @@ import {
 // DRAFT: size range S to 3XL stays draft until Marcus signs off 3XL.
 const SIZES: ProductSize[] = ["S", "M", "L", "XL", "2XL", "3XL"];
 
-type AtcState = "idle" | "need-size" | "added";
-
 export function ShopCard({
   product,
   scroll = true,
@@ -29,29 +30,17 @@ export function ShopCard({
 }) {
   const { addLine } = useCart();
   const [size, setSize] = useState<ProductSize | null>(null);
-  const [state, setState] = useState<AtcState>("idle");
-  const timer = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (timer.current) window.clearTimeout(timer.current);
-    },
-    [],
-  );
-
-  const flash = (next: AtcState) => {
-    setState(next);
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setState("idle"), 1800);
-  };
+  const { phase, isLocked, activate, flashNeedSize } = useAtcPhase(() => {
+    if (size) addLine(product, size);
+  });
 
   const onAdd = () => {
+    if (isLocked) return;
     if (!size) {
-      flash("need-size");
+      flashNeedSize();
       return;
     }
-    addLine(product, size);
-    flash("added");
+    activate();
   };
 
   const frontSrc = productCardImage(product);
@@ -60,11 +49,15 @@ export function ShopCard({
   const imageSizes = "(max-width: 599px) 100vw, (max-width: 899px) 50vw, 33vw";
   const href = `/current?product=${product.slug}`;
   const label =
-    state === "added"
+    phase === "added"
       ? "added ✓"
-      : state === "need-size"
+      : phase === "need-size"
         ? "pick a size ↑"
-        : "add to cart →";
+        : phase === "adding"
+          ? productPage.adding
+          : "add to cart →";
+  const cardState =
+    phase === "need-size" ? "need-size" : phase === "added" ? "added" : "idle";
 
   return (
     <article className="land-card">
@@ -136,7 +129,7 @@ export function ShopCard({
         className="land-sizes"
         role="group"
         aria-label={`size for ${product.colourwayName}`}
-        data-need={state === "need-size" ? "true" : undefined}
+        data-need={phase === "need-size" ? "true" : undefined}
       >
         {SIZES.map((s) => {
           const { soldOut, selectable, label } = sizeButtonState(product, s);
@@ -160,11 +153,13 @@ export function ShopCard({
       <button
         type="button"
         className="land-atc"
-        data-state={state}
+        data-state={cardState}
         onClick={onAdd}
         aria-live="polite"
       >
-        <span className="land-atc__label">{label}</span>
+        <span className="land-atc__label">
+          <AtcPhaseLabel text={label} />
+        </span>
       </button>
     </article>
   );
