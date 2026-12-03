@@ -17,7 +17,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.ResourceAccessException;
@@ -125,6 +131,86 @@ class PayfastPaymentProviderTest {
 						"amount",
 						"item_name",
 						"signature");
+		assertThat(result.vendorFields().get("cell_number")).isEqualTo("0821234567");
+	}
+
+	@ParameterizedTest
+	@MethodSource("saCellNumbersNormalisedToTenDigits")
+	void checkoutNormalisesSaCellNumberForPayfast(String rawPhone, String expectedCell) {
+		var props = sandboxProps();
+		var result = new PayfastPaymentProvider(props, new PayfastSignature())
+				.createCheckout(orderWithPhone(rawPhone));
+
+		assertThat(result.vendorFields().get("cell_number")).isEqualTo(expectedCell);
+	}
+
+	static Stream<Arguments> saCellNumbersNormalisedToTenDigits() {
+		return Stream.of(
+				Arguments.of("082 123 4567", "0821234567"),
+				Arguments.of("+27 82 123 4567", "0821234567"),
+				Arguments.of("+27821234567", "0821234567"),
+				Arguments.of("27821234567", "0821234567"),
+				Arguments.of("082-123-4567", "0821234567"));
+	}
+
+	@ParameterizedTest
+	@NullAndEmptySource
+	@ValueSource(strings = {"082", "08212345678", "1821234567", "1234567890", "call me", "(082) 123"})
+	void checkoutOmitsInvalidCellNumberFromFieldsAndSignature(String invalidPhone) {
+		var props = sandboxProps();
+		var signature = new PayfastSignature();
+		var order = invalidPhone == null ? orderWithPhone(null) : orderWithPhone(invalidPhone);
+		var result = new PayfastPaymentProvider(props, signature).createCheckout(order);
+
+		assertThat(result.vendorFields()).doesNotContainKey("cell_number");
+		String expected = signature.forCheckout(fieldsInPayfastCheckoutOrder(result.vendorFields()), props.passphrase());
+		assertThat(result.vendorFields().get("signature")).isEqualTo(expected);
+	}
+
+	@Test
+	void checkoutOmitsNameLastWhenNotPresent() {
+		var props = sandboxProps();
+		var signature = new PayfastSignature();
+		var result = new PayfastPaymentProvider(props, signature)
+				.createCheckout(orderWithName("Marcus", "082 123 4567"));
+
+		assertThat(result.vendorFields()).doesNotContainKey("name_last");
+		String expected = signature.forCheckout(fieldsInPayfastCheckoutOrder(result.vendorFields()), props.passphrase());
+		assertThat(result.vendorFields().get("signature")).isEqualTo(expected);
+	}
+
+	@ParameterizedTest
+	@NullAndEmptySource
+	void checkoutSignatureOmitsPassphraseWhenNotConfigured(String passphrase) {
+		var props = new PayfastProperties(
+				"10000100",
+				"merchant-key",
+				passphrase,
+				true,
+				"http://localhost:3000/order/confirmed",
+				"http://localhost:3000/checkout",
+				"http://localhost:8080/v1/payfast/itn");
+		var signature = new PayfastSignature();
+		var result = new PayfastPaymentProvider(props, signature).createCheckout(order());
+
+		String expected =
+				signature.forCheckout(fieldsInPayfastCheckoutOrder(result.vendorFields()), passphrase);
+		assertThat(result.vendorFields().get("signature")).isEqualTo(expected);
+		assertThat(signature.forCheckout(fieldsInPayfastCheckoutOrder(result.vendorFields()), PASSPHRASE))
+				.isNotEqualTo(result.vendorFields().get("signature"));
+	}
+
+	@Test
+	void checkoutSignatureMatchesDocumentedOrderWithNormalisedCellNumber() {
+		var props = sandboxProps();
+		var signature = new PayfastSignature();
+		var result = new PayfastPaymentProvider(props, signature)
+				.createCheckout(orderWithPhone("+27 82 123 4567"));
+
+		assertThat(result.vendorFields().get("cell_number")).isEqualTo("0821234567");
+		String expected =
+				signature.forCheckout(fieldsInPayfastCheckoutOrder(result.vendorFields()), props.passphrase());
+		assertThat(result.vendorFields().get("signature")).isEqualTo(expected);
 	}
 
 	@Test
@@ -357,14 +443,22 @@ class PayfastPaymentProviderTest {
 	}
 
 	private static Order order() {
+		return orderWithName("Buyer Name", "082 123 4567");
+	}
+
+	private static Order orderWithPhone(String phone) {
+		return orderWithName("Buyer Name", phone);
+	}
+
+	private static Order orderWithName(String name, String phone) {
 		Instant now = Instant.now();
 		return new Order(
 				UUID.randomUUID(),
 				"SWAG-ABC123",
 				OrderStatus.CREATED,
 				"buyer@example.com",
-				"Buyer Name",
-				"082",
+				name,
+				phone,
 				ShipMethod.PRIVATE_SHIP,
 				null,
 				null,
