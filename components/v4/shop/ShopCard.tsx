@@ -30,9 +30,13 @@ export function ShopCard({
 }) {
   const { addLine } = useCart();
   const [size, setSize] = useState<ProductSize | null>(null);
-  const { phase, isLocked, activate, flashNeedSize } = useAtcPhase(() => {
-    if (size) addLine(product, size);
-  });
+  const { phase, isLocked, feedbackActive, activate, flashNeedSize } =
+    useAtcPhase(
+      () => {
+        if (size) addLine(product, size);
+      },
+      { productKey: product.slug, size },
+    );
 
   const onAdd = () => {
     if (isLocked) return;
@@ -49,15 +53,19 @@ export function ShopCard({
   const imageSizes = "(max-width: 599px) 100vw, (max-width: 899px) 50vw, 33vw";
   const href = `/current?product=${product.slug}`;
   const label =
-    phase === "added"
-      ? "added ✓"
-      : phase === "need-size"
-        ? "pick a size ↑"
-        : phase === "adding"
+    phase === "need-size"
+      ? "pick a size ↑"
+      : feedbackActive && phase === "added"
+        ? "added ✓"
+        : feedbackActive && phase === "adding"
           ? productPage.adding
           : "add to cart →";
   const cardState =
-    phase === "need-size" ? "need-size" : phase === "added" ? "added" : "idle";
+    phase === "need-size"
+      ? "need-size"
+      : feedbackActive && phase === "added"
+        ? "added"
+        : "idle";
 
   return (
     <article className="land-card">

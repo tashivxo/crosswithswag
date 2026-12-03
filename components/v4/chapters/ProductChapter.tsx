@@ -195,9 +195,12 @@ function PurchasePanel({
   onSelectColourway: (slug: string) => void;
 }) {
   const { addLine } = useCart();
-  const { phase, isLocked, activate } = useAtcPhase(() => {
-    if (selectedSize) addLine(product, selectedSize);
-  });
+  const { phase, isLocked, feedbackActive, activate } = useAtcPhase(
+    () => {
+      if (selectedSize) addLine(product, selectedSize);
+    },
+    { productKey: product.slug, size: selectedSize },
+  );
   const mainAtcRef = useRef<HTMLButtonElement>(null);
   const [mainAtcInView, setMainAtcInView] = useState<boolean | null>(null);
   useEffect(() => {
@@ -213,25 +216,23 @@ function PurchasePanel({
   const soldOut = selectedSize ? isSizeSoldOut(product, selectedSize) : false;
   const needsSize = selectedSize === null;
   const canAdd = selectedSize !== null && !soldOut;
-  const busy = phase === "adding" || phase === "added";
+  const busy = feedbackActive;
   const atcUnavailable = needsSize || isLocked;
   const idleLabel = !selectedSize
     ? productPage.selectSize
     : soldOut
       ? productPage.soldOutIn(selectedSize)
       : productPage.addToCart;
-  const atcLabel =
-    phase === "adding"
+  const atcLabel = feedbackActive
+    ? phase === "adding"
       ? productPage.adding
-      : phase === "added"
-        ? productPage.added
-        : idleLabel;
-  const liveAnnouncement =
-    phase === "adding"
+      : productPage.added
+    : idleLabel;
+  const liveAnnouncement = feedbackActive
+    ? phase === "adding"
       ? productPage.adding
-      : phase === "added"
-        ? productPage.added
-        : "";
+      : productPage.added
+    : "";
   const onAtcClick = () => {
     if (!canAdd || isLocked) return;
     activate();
