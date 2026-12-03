@@ -94,7 +94,7 @@ function HeaderCartTrigger({
           revision: acceptedAddRevision,
           from: settledCount,
           to: count,
-          delayMs: roll ? 0 : HEADER_CART_ADDING_BEAT_MS,
+          delayMs: HEADER_CART_ADDING_BEAT_MS,
         }
       : roll;
 
@@ -115,13 +115,14 @@ function HeaderCartTrigger({
 
   useEffect(() => {
     if (!roll) return undefined;
+    const delayMs = roll.delayMs;
     const bounceId = window.setTimeout(() => {
       playAddBounce();
-    }, HEADER_CART_ADDING_BEAT_MS);
+    }, delayMs);
     const settleId = window.setTimeout(() => {
       setSettledCount(roll.to);
       setRoll(null);
-    }, HEADER_CART_ADDING_BEAT_MS + HEADER_CART_COUNT_ROLL_MS);
+    }, delayMs + HEADER_CART_COUNT_ROLL_MS);
     return () => {
       window.clearTimeout(bounceId);
       window.clearTimeout(settleId);
