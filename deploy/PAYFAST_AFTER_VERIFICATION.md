@@ -4,11 +4,15 @@ The API is live on the VPS. Checkout needs PayFast env vars in `deploy/api.env` 
 
 ## 1. Sandbox on the VPS
 
-Edit `/opt/crosswithswag/deploy/api.env` (never commit):
+Use **your own** PayFast sandbox merchant, not PayFast's published shared test merchant. On **2026-12-03** the shared public sandbox account rejected requests that were signed correctly, because its real passphrase does not match the values shown in old public examples.
 
-- `PAYFAST_MERCHANT_ID=10000100` — PayFast’s **published sandbox merchant id** (not a store-owned live merchant).
-- `PAYFAST_MERCHANT_KEY` and `PAYFAST_PASSPHRASE` — values from [PayFast developer / sandbox documentation](https://developers.payfast.co.za/docs); set only on the VPS in `deploy/api.env`, not in git or the Next.js bundle.
-- `PAYFAST_SANDBOX=true` — keep this until **Phase 4 live** below.
+1. Create a merchant at [sandbox.payfast.co.za](https://sandbox.payfast.co.za).
+2. In that dashboard, set a **salt passphrase** (Security / integration settings).
+3. Copy that account's **merchant id**, **merchant key**, and **passphrase** into `/opt/crosswithswag/deploy/api.env` on the VPS only (never in git, never in chat, never in the Next.js bundle):
+   - `PAYFAST_MERCHANT_ID`
+   - `PAYFAST_MERCHANT_KEY`
+   - `PAYFAST_PASSPHRASE`
+4. Keep `PAYFAST_SANDBOX=true` until **Phase 4 live** below.
 
 Reload env (a plain `restart` does **not** re-read `deploy/api.env`):
 
@@ -21,7 +25,7 @@ docker compose --env-file deploy/api.env -f docker-compose.prod.yml up -d
 
 In PayFast **sandbox**, checkout is the **PayFast wallet** only — not card or Instant EFT on the sandbox gateway.
 
-**Buyer login for sandbox tests** (PayFast’s published sandbox buyer credentials, not our store secrets):
+**Buyer login for sandbox tests** (PayFast's published sandbox buyer credentials, not our store secrets):
 
 - Email: `sbtu01@payfast.io`
 - Password: `clientpass`
