@@ -73,8 +73,10 @@ public class PayfastPaymentProvider implements PaymentProvider {
 		fields.put("return_url", withRef(properties.returnUrl(), order.ref()));
 		fields.put("cancel_url", properties.cancelUrl());
 		fields.put("notify_url", properties.notifyUrl());
-		fields.put("email_address", order.email());
 		fields.put("name_first", firstName(order.name()));
+		putIfNotBlank(fields, "name_last", lastName(order.name()));
+		fields.put("email_address", order.email());
+		putIfNotBlank(fields, "cell_number", order.phone());
 		fields.put("m_payment_id", order.ref());
 		fields.put("amount", formatAmount(order.totalCents()));
 		fields.put("item_name", "SWAG order " + order.ref());
@@ -197,11 +199,28 @@ public class PayfastPaymentProvider implements PaymentProvider {
 		return returnUrl + separator + "ref=" + ref;
 	}
 
+	private static void putIfNotBlank(Map<String, String> fields, String key, String value) {
+		if (value != null && !value.isBlank()) {
+			fields.put(key, value.trim());
+		}
+	}
+
 	private static String firstName(String name) {
 		if (name == null || name.isBlank()) {
 			return "Guest";
 		}
 		int space = name.indexOf(' ');
 		return space > 0 ? name.substring(0, space) : name;
+	}
+
+	private static String lastName(String name) {
+		if (name == null || name.isBlank()) {
+			return null;
+		}
+		int space = name.indexOf(' ');
+		if (space <= 0 || space >= name.length() - 1) {
+			return null;
+		}
+		return name.substring(space + 1).trim();
 	}
 }
