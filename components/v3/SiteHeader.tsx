@@ -70,6 +70,7 @@ function HeaderCartTrigger({
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const iconRef = useRef<CartIconHandle>(null);
   const hoveredRef = useRef(false);
+  const mountedRef = useRef(true);
   const addBounceActiveRef = useRef(false);
   const addBounceGenRef = useRef(0);
 
@@ -106,11 +107,22 @@ function HeaderCartTrigger({
     if (prefersReducedMotion()) return;
     const gen = ++addBounceGenRef.current;
     addBounceActiveRef.current = true;
-    void Promise.resolve(iconRef.current?.startAnimation()).finally(() => {
+    const icon = iconRef.current;
+    void Promise.resolve(icon?.startAnimation()).finally(() => {
       if (gen !== addBounceGenRef.current) return;
       addBounceActiveRef.current = false;
-      if (!hoveredRef.current) iconRef.current?.stopAnimation();
+      if (!mountedRef.current) return;
+      if (!hoveredRef.current) icon?.stopAnimation();
     });
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      addBounceGenRef.current += 1;
+      addBounceActiveRef.current = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -126,8 +138,6 @@ function HeaderCartTrigger({
     return () => {
       window.clearTimeout(bounceId);
       window.clearTimeout(settleId);
-      addBounceGenRef.current += 1;
-      addBounceActiveRef.current = false;
     };
   }, [roll, playAddBounce]);
 
