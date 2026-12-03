@@ -55,17 +55,19 @@ export function ShopCard({
   const label =
     phase === "need-size"
       ? "pick a size ↑"
-      : feedbackActive && phase === "added"
-        ? "added ✓"
-        : feedbackActive && phase === "adding"
-          ? productPage.adding
-          : "add to cart →";
+      : isLocked
+        ? feedbackActive && phase === "added"
+          ? "added ✓"
+          : productPage.adding
+        : "add to cart →";
   const cardState =
     phase === "need-size"
       ? "need-size"
-      : feedbackActive && phase === "added"
+      : isLocked && feedbackActive && phase === "added"
         ? "added"
-        : "idle";
+        : isLocked
+          ? "adding"
+          : "idle";
 
   return (
     <article className="land-card">

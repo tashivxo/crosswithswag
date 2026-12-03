@@ -3,7 +3,13 @@
 import type { Variants } from "motion/react";
 import { motion, useAnimation } from "motion/react";
 import type { HTMLAttributes } from "react";
-import { forwardRef, useCallback, useImperativeHandle, useRef } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+} from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -41,6 +47,20 @@ const CartIcon = forwardRef<CartIconHandle, CartIconProps>(
     const controls = useAnimation();
     const isControlledRef = useRef(false);
 
+    const snapToRest = useCallback(() => {
+      controls.stop();
+      void controls.set("normal");
+    }, [controls]);
+
+    useEffect(() => {
+      const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const onChange = () => {
+        if (media.matches) snapToRest();
+      };
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    }, [snapToRest]);
+
     useImperativeHandle(ref, () => {
       isControlledRef.current = true;
 
@@ -50,6 +70,10 @@ const CartIcon = forwardRef<CartIconHandle, CartIconProps>(
           await controls.start("animate");
         },
         stopAnimation: () => {
+          if (reducedMotion()) {
+            snapToRest();
+            return;
+          }
           void controls.start("normal");
         },
       };

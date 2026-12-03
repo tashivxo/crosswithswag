@@ -954,6 +954,15 @@ button:focus-visible {
   .site-header__cart-count [data-cart-count-role] {
     animation: none !important;
   }
+
+  .site-header__cart-count [data-cart-count-role="outgoing"] {
+    visibility: hidden;
+  }
+
+  .site-header__cart-count [data-cart-count-role="incoming"] {
+    transform: none;
+    opacity: 1;
+  }
 }
 
 @media (min-width: 900px) {

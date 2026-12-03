@@ -2,6 +2,20 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 export const PDP_BLACK = "/current?product=product-express-dispatch-black";
 
+/** Matches `ATC_PHASE_TIMING.textSwapMs + addingDwellMs` on the header badge. */
+export const HEADER_CART_ADDING_BEAT_MS = 280;
+/** Incoming roll duration in `globals.css` (`--header-cart-count-dur`). */
+export const HEADER_CART_ROLL_MS = 200;
+/** First digit roll: adding beat (280ms) + roll (200ms) + WebKit slack. */
+export const HEADER_CART_FIRST_ROLL_ONSET_MS = 1_500;
+/** Second onset after another full adding beat + roll. */
+export const HEADER_CART_SECOND_ROLL_ONSET_MS =
+  HEADER_CART_FIRST_ROLL_ONSET_MS + HEADER_CART_ROLL_MS + 200;
+
+/** Matches `globals.css`: mobile `.site-header__cart` vs desktop `nav.site-nav` cart link. */
+const HEADER_CART_SELECTOR =
+  "button.burger.site-header__cart, nav.site-nav button.site-nav__link[aria-label^='Cart']";
+
 export async function skipPreloader(page: Page) {
   await page.addInitScript(() => {
     try {
@@ -16,8 +30,16 @@ export async function waitForChrome(page: Page) {
   await page.locator("#preloader.gone").waitFor({ timeout: 15_000 }).catch(() => {});
 }
 
+/**
+ * The header mounts two cart triggers; CSS hides one per breakpoint (<900px mobile
+ * chrome, ≥900px inline nav). Never use `.first()` on the union — pick the visible one.
+ */
 export function headerCartButton(page: Page): Locator {
-  return page.locator("button.burger.site-header__cart, .site-nav__link[aria-label^='Cart']");
+  return page.locator(HEADER_CART_SELECTOR).filter({ visible: true });
+}
+
+export function headerCartCountBadge(page: Page): Locator {
+  return headerCartButton(page).locator("> .site-header__cart-control > .site-header__cart-count");
 }
 
 export type HeaderCartVisual = {
@@ -28,7 +50,7 @@ export type HeaderCartVisual = {
 };
 
 export async function readHeaderCartVisual(page: Page): Promise<HeaderCartVisual> {
-  const count = page.locator(".site-header__cart-count").first();
+  const count = headerCartCountBadge(page);
   return count.evaluate((el) => ({
     text: (el.textContent ?? "").trim(),
     ticking: el.getAttribute("data-header-cart-count-ticking"),
@@ -42,7 +64,7 @@ export async function readHeaderCartVisual(page: Page): Promise<HeaderCartVisual
 }
 
 export async function readHeaderCartAria(page: Page) {
-  return headerCartButton(page).first().getAttribute("aria-label");
+  return headerCartButton(page).getAttribute("aria-label");
 }
 
 export function isTickerActive(visual: HeaderCartVisual) {
@@ -50,29 +72,248 @@ export function isTickerActive(visual: HeaderCartVisual) {
   return visual.outgoing !== null && visual.incoming !== null;
 }
 
+const ROLL_PROBE_KEY = "__swagHeaderCartRollProbe";
+
+function installRollProbe(key: string) {
+  const win = window as unknown as Record<string, unknown>;
+  if (win[`${key}:installed`]) return;
+  win[`${key}:installed`] = true;
+  win[key] = {
+    animationStarts: 0,
+    lastName: null as string | null,
+    startsAt: [] as number[],
+  };
+  const onStart = (event: Event) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.dataset?.cartCountRole !== "incoming") return;
+    const probe = win[key] as {
+      animationStarts: number;
+      lastName: string | null;
+      startsAt: number[];
+    };
+    probe.animationStarts += 1;
+    probe.lastName = (event as AnimationEvent).animationName;
+    probe.startsAt.push(performance.now());
+  };
+  document.addEventListener("animationstart", onStart, true);
+}
+
+export async function armIncomingRollProbe(page: Page) {
+  await page.addInitScript(installRollProbe, ROLL_PROBE_KEY);
+  await page.evaluate(installRollProbe, ROLL_PROBE_KEY);
+}
+
+export async function readIncomingRollProbe(page: Page) {
+  return page.evaluate((key) => {
+    const probe = (window as unknown as Record<
+      string,
+      { animationStarts: number; lastName: string | null; startsAt: number[] }
+    >)[key];
+    return probe ?? { animationStarts: 0, lastName: null, startsAt: [] };
+  }, ROLL_PROBE_KEY);
+}
+
+export async function incomingRollWaapiOnset(page: Page) {
+  const timing = await readIncomingAnimTiming(page);
+  const hasIn = timing.names.some((n) => n.includes("header-cart-count-in"));
+  if (!hasIn) return false;
+  const waa = await readIncomingRollWaaPI(page);
+  return (
+    timing.running ||
+    timing.currentTimes.some((t) => t > 0) ||
+    waa.pending ||
+    (waa.hasAnim && waa.currentTimeMs > 0)
+  );
+}
+
+async function secondRollRestartSatisfied(page: Page) {
+  const probe = await readIncomingRollProbe(page);
+  if (probe.animationStarts >= 2) return true;
+  const visual = await readHeaderCartVisual(page);
+  const waa = await readIncomingRollWaaPI(page);
+  if (visual.incoming !== "2") return false;
+  if (!waa.hasAnim || !waa.animationName?.includes("header-cart-count-in")) {
+    return false;
+  }
+  return isIncomingBeforeRollOnset(waa) || waa.pending;
+}
+
+async function rollOnsetCountMet(page: Page, count: number) {
+  const probe = await readIncomingRollProbe(page);
+  if (probe.animationStarts >= count) return true;
+  if (count === 1) return incomingRollWaapiOnset(page);
+  if (count >= 2) return secondRollRestartSatisfied(page);
+  return false;
+}
+
+export async function waitForIncomingRollOnsetCount(page: Page, count: number) {
+  const timeout =
+    count <= 1 ? HEADER_CART_FIRST_ROLL_ONSET_MS : HEADER_CART_SECOND_ROLL_ONSET_MS;
+  await expect
+    .poll(async () => rollOnsetCountMet(page, count), {
+      timeout,
+      message:
+        count === 1
+          ? "first header-cart-count-in onset (animationstart or WAAPI)"
+          : "second accepted add should restart the incoming roll",
+    })
+    .toBe(true);
+}
+
+export type IncomingRollWaaPI = {
+  hasAnim: boolean;
+  playState: AnimationPlayState | null;
+  /** WAAPI `Animation.pending` — waiting on delay, not a playState value. */
+  pending: boolean;
+  delayMs: number;
+  cssDelayMs: number;
+  currentTimeMs: number;
+  animationName: string | null;
+};
+
+export async function readIncomingRollWaaPI(page: Page): Promise<IncomingRollWaaPI> {
+  return headerCartCountBadge(page).evaluate((badge) => {
+    const incoming = badge.querySelector(
+      '[data-cart-count-role="incoming"]',
+    ) as HTMLElement | null;
+    const cssDelayMs = Number.parseFloat(
+      getComputedStyle(badge).getPropertyValue("--header-cart-count-delay").trim(),
+    );
+    if (!incoming) {
+      return {
+        hasAnim: false,
+        playState: null,
+        pending: false,
+        delayMs: 0,
+        cssDelayMs: Number.isFinite(cssDelayMs) ? cssDelayMs : 0,
+        currentTimeMs: 0,
+        animationName: null,
+      };
+    }
+    const anims = incoming.getAnimations();
+    const roll =
+      anims.find((a) =>
+        ((a as CSSAnimation).animationName ?? "").includes("header-cart-count-in"),
+      ) ?? anims[0];
+    if (!roll) {
+      return {
+        hasAnim: false,
+        playState: null,
+        pending: false,
+        delayMs: 0,
+        cssDelayMs: Number.isFinite(cssDelayMs) ? cssDelayMs : 0,
+        currentTimeMs: 0,
+        animationName: null,
+      };
+    }
+    const timing = roll.effect?.getTiming?.() ?? {};
+    const delayMs = Number(timing.delay ?? 0);
+    return {
+      hasAnim: true,
+      playState: roll.playState,
+      pending: roll.pending,
+      delayMs,
+      cssDelayMs: Number.isFinite(cssDelayMs) ? cssDelayMs : delayMs,
+      currentTimeMs: Number(roll.currentTime),
+      animationName: (roll as CSSAnimation).animationName ?? null,
+    };
+  });
+}
+
+/** Roll timeline still before first keyframe — WAAPI `currentTime` is pre-onset while `< delay`. */
+export function isIncomingBeforeRollOnset(waa: IncomingRollWaaPI) {
+  if (!waa.hasAnim) return false;
+  const delayMs = Math.max(waa.delayMs, waa.cssDelayMs);
+  return waa.pending || waa.currentTimeMs < delayMs - 1;
+}
+
+export function expectIncomingRollDelayConfigured(waa: IncomingRollWaaPI) {
+  const delayMs = Math.max(waa.delayMs, waa.cssDelayMs);
+  expect(delayMs).toBeGreaterThanOrEqual(HEADER_CART_ADDING_BEAT_MS - 30);
+}
+
+export async function readIncomingAnimTiming(page: Page) {
+  return headerCartCountBadge(page).evaluate((badge) => {
+    const incoming = badge.querySelector(
+      '[data-cart-count-role="incoming"]',
+    ) as HTMLElement | null;
+    const outgoing = badge.querySelector(
+      '[data-cart-count-role="outgoing"]',
+    ) as HTMLElement | null;
+    const anims = incoming?.getAnimations() ?? [];
+    return {
+      running: anims.some((a) => a.pending || a.playState === "running"),
+      currentTimes: anims.map((a) => Number(a.currentTime)),
+      names: anims.map((a) => (a as CSSAnimation).animationName ?? ""),
+      widths: {
+        incoming: incoming?.getBoundingClientRect().width ?? 0,
+        outgoing: outgoing?.getBoundingClientRect().width ?? 0,
+        badge: badge.getBoundingClientRect().width,
+      },
+    };
+  });
+}
+
+export async function readCartIconTranslateY(page: Page) {
+  return headerCartButton(page).evaluate((btn) => {
+    const svg = btn.querySelector(".site-header__cart-icon svg");
+    if (!svg) return 0;
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(svg).transform);
+    return matrix.m42;
+  });
+}
+
+export async function readCartIconBounce(page: Page) {
+  return headerCartButton(page).evaluate((btn) => {
+    const root = btn.querySelector(".site-header__cart-icon");
+    const nodes = root
+      ? [root, ...Array.from(root.querySelectorAll<SVGElement>("svg, div"))]
+      : [];
+    const anims = nodes.flatMap((el) => el.getAnimations());
+    return {
+      running: anims.some((a) => a.pending || a.playState === "running"),
+      count: anims.length,
+      currentTimes: anims.map((a) => Number(a.currentTime)),
+    };
+  });
+}
+
+/** Requires CSS `header-cart-count-in` to run — not the ticking marker alone. */
+export async function expectIncomingRollAnimationStarted(page: Page) {
+  await waitForIncomingRollOnsetCount(page, 1);
+
+  const probe = await readIncomingRollProbe(page);
+  if (probe.animationStarts > 0) {
+    expect(probe.lastName).toMatch(/header-cart-count-in/);
+    return;
+  }
+
+  expect(await incomingRollWaapiOnset(page)).toBe(true);
+}
+
 /** After an addLine: aria updates immediately; roll starts after the adding beat. */
 export async function expectHeaderCountRollAfterAdd(
   page: Page,
   opts: { from: string; to: string },
 ) {
-  const cart = headerCartButton(page).first();
+  const cart = headerCartButton(page);
   await expect(cart).toHaveAttribute("aria-label", `Cart (${opts.to})`);
 
   await expect
     .poll(
       async () => {
         const visual = await readHeaderCartVisual(page);
-        return isTickerActive(visual);
+        return isTickerActive(visual) || rollOnsetCountMet(page, 1);
       },
-      { timeout: 2_500, message: "header count ticker should animate after adding beat" },
+      {
+        timeout: HEADER_CART_FIRST_ROLL_ONSET_MS,
+        message:
+          "header count ticker or header-cart-count-in onset after adding beat",
+      },
     )
     .toBe(true);
 
-  const mid = await readHeaderCartVisual(page);
-  expect(
-    mid.ticking === "true" && isTickerActive(mid),
-    `ticker marker must reflect an active animation: ${JSON.stringify(mid)}`,
-  ).toBe(true);
+  await expectIncomingRollAnimationStarted(page);
 
   await expect
     .poll(
@@ -80,7 +321,7 @@ export async function expectHeaderCountRollAfterAdd(
         const visual = await readHeaderCartVisual(page);
         return visual.text === opts.to && !isTickerActive(visual);
       },
-      { timeout: 2_500, message: "header count should settle on the new total" },
+      { timeout: HEADER_CART_SECOND_ROLL_ONSET_MS, message: "header count should settle on the new total" },
     )
     .toBe(true);
 }

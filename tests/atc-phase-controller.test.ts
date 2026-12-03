@@ -292,15 +292,16 @@ describe("atc-phase-controller (PDP add-to-cart orchestration)", () => {
 
     it("does not queue presentation timers when onAdd synchronously disposes", () => {
       const clock = createFakeScheduler();
-      let controller: AtcPhaseController | undefined;
+      const controllerRef: { current?: AtcPhaseController } = {};
       const onAdd = vi.fn(() => {
-        controller?.dispose();
+        controllerRef.current?.dispose();
       });
-      controller = createAtcPhaseController({
+      const controller = createAtcPhaseController({
         onAdd,
         scheduler: clock.scheduler,
         timing: ATC_PHASE_TIMING,
       });
+      controllerRef.current = controller;
 
       controller.activate();
       expect(onAdd).toHaveBeenCalledTimes(1);

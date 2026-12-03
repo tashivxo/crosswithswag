@@ -6,8 +6,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ButtonHTMLAttributes,
 } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { gsap } from "gsap";
@@ -48,11 +50,26 @@ type HeaderCartRoll = {
   delayMs: number;
 };
 
+const REDUCE_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
 function prefersReducedMotion() {
   return (
     typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    window.matchMedia(REDUCE_MOTION_QUERY).matches
   );
+}
+
+function subscribeReducedMotion(onStoreChange: () => void) {
+  const media = window.matchMedia(REDUCE_MOTION_QUERY);
+  const onChange = () => {
+    flushSync(onStoreChange);
+  };
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function getReducedMotion() {
+  return window.matchMedia(REDUCE_MOTION_QUERY).matches;
 }
 
 function HeaderCartTrigger({
@@ -74,7 +91,11 @@ function HeaderCartTrigger({
   const addBounceActiveRef = useRef(false);
   const addBounceGenRef = useRef(0);
 
-  const reduce = prefersReducedMotion();
+  const reduce = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotion,
+    () => false,
+  );
   const mayRoll =
     shouldRollHeaderCartCount(lastChangeCause) &&
     acceptedAddRevision > 0 &&
@@ -124,6 +145,13 @@ function HeaderCartTrigger({
       addBounceActiveRef.current = false;
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (!reduce) return;
+    addBounceGenRef.current += 1;
+    addBounceActiveRef.current = false;
+    iconRef.current?.stopAnimation();
+  }, [reduce]);
 
   useEffect(() => {
     if (!roll) return undefined;

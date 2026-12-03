@@ -216,23 +216,25 @@ function PurchasePanel({
   const soldOut = selectedSize ? isSizeSoldOut(product, selectedSize) : false;
   const needsSize = selectedSize === null;
   const canAdd = selectedSize !== null && !soldOut;
-  const busy = feedbackActive;
+  const busy = isLocked;
   const atcUnavailable = needsSize || isLocked;
   const idleLabel = !selectedSize
     ? productPage.selectSize
     : soldOut
       ? productPage.soldOutIn(selectedSize)
       : productPage.addToCart;
+  // Accepted identity keeps adding→added. A different size/colourway stays
+  // locked on a neutral "adding…" so idle add-to-cart never appears and the
+  // new choice is not announced as added. Missing/sold-out idle copy stays.
+  const showLockPhase = isLocked && canAdd;
+  const lockPhaseLabel =
+    phase === "adding" ? productPage.adding : productPage.added;
   const atcLabel = feedbackActive
-    ? phase === "adding"
+    ? lockPhaseLabel
+    : showLockPhase
       ? productPage.adding
-      : productPage.added
-    : idleLabel;
-  const liveAnnouncement = feedbackActive
-    ? phase === "adding"
-      ? productPage.adding
-      : productPage.added
-    : "";
+      : idleLabel;
+  const liveAnnouncement = showLockPhase ? lockPhaseLabel : "";
   const onAtcClick = () => {
     if (!canAdd || isLocked) return;
     activate();
