@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -28,20 +29,97 @@ import {
   normalizePath,
 } from "@/lib/sections.config";
 import { CartIcon, type CartIconHandle } from "@/components/icons/cart";
+import { ATC_PHASE_TIMING } from "@/lib/v4/cart/atc-phase-controller";
+import {
+  shouldRollHeaderCartCount,
+  type HeaderCartCountCause,
+} from "@/lib/v4/cart/header-cart-count-roll";
 import { useCart } from "@/lib/v4/cart/CartProvider";
 
 const HEADER_CART_ICON_SIZE = 18;
+const HEADER_CART_COUNT_ROLL_MS = 200;
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 function HeaderCartTrigger({
   count,
+  lastChangeCause,
+  acceptedAddRevision,
   className,
   onMouseEnter,
   onMouseLeave,
   ...buttonProps
 }: {
   count: number;
+  lastChangeCause: HeaderCartCountCause;
+  acceptedAddRevision: number;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const iconRef = useRef<CartIconHandle>(null);
+  const hoveredRef = useRef(false);
+  const addBounceActiveRef = useRef(false);
+  const addBounceGenRef = useRef(0);
+  const displayedCountRef = useRef(count);
+  const [displayedCount, setDisplayedCount] = useState(count);
+  const [ticker, setTicker] = useState<{ from: number; to: number } | null>(
+    null,
+  );
+
+  const playAddBounce = useCallback(() => {
+    if (prefersReducedMotion()) return;
+    const gen = ++addBounceGenRef.current;
+    addBounceActiveRef.current = true;
+    void Promise.resolve(iconRef.current?.startAnimation()).finally(() => {
+      if (gen !== addBounceGenRef.current) return;
+      addBounceActiveRef.current = false;
+      if (!hoveredRef.current) iconRef.current?.stopAnimation();
+    });
+  }, []);
+
+  useEffect(() => {
+    const reduce = prefersReducedMotion();
+    const mayRoll =
+      shouldRollHeaderCartCount(lastChangeCause) &&
+      acceptedAddRevision > 0 &&
+      !reduce;
+    let startId: ReturnType<typeof setTimeout> | undefined;
+    let endId: ReturnType<typeof setTimeout> | undefined;
+
+    if (!mayRoll) {
+      displayedCountRef.current = count;
+      setDisplayedCount(count);
+      setTicker(null);
+      return;
+    }
+
+    const from = displayedCountRef.current;
+    const to = count;
+    if (from === to) {
+      setTicker(null);
+      return;
+    }
+
+    const delay =
+      ATC_PHASE_TIMING.textSwapMs + ATC_PHASE_TIMING.addingDwellMs;
+    setTicker({ from, to });
+    startId = setTimeout(() => {
+      playAddBounce();
+    }, delay);
+    endId = setTimeout(() => {
+      displayedCountRef.current = to;
+      setDisplayedCount(to);
+      setTicker(null);
+    }, delay + HEADER_CART_COUNT_ROLL_MS);
+
+    return () => {
+      clearTimeout(startId);
+      clearTimeout(endId);
+    };
+  }, [acceptedAddRevision, lastChangeCause, count, playAddBounce]);
 
   return (
     <button
@@ -50,11 +128,15 @@ function HeaderCartTrigger({
       aria-label={`Cart (${count})`}
       {...buttonProps}
       onMouseEnter={(event) => {
-        iconRef.current?.startAnimation();
+        hoveredRef.current = true;
+        void iconRef.current?.startAnimation();
         onMouseEnter?.(event);
       }}
       onMouseLeave={(event) => {
-        iconRef.current?.stopAnimation();
+        hoveredRef.current = false;
+        if (!addBounceActiveRef.current) {
+          iconRef.current?.stopAnimation();
+        }
         onMouseLeave?.(event);
       }}
     >
@@ -64,8 +146,26 @@ function HeaderCartTrigger({
           size={HEADER_CART_ICON_SIZE}
           className="site-header__cart-icon"
         />
-        <span className="site-header__cart-count" aria-hidden="true">
-          {count}
+        <span
+          className="site-header__cart-count"
+          aria-hidden="true"
+          data-header-cart-count-ticking={ticker ? "true" : undefined}
+          style={
+            ticker
+              ? {
+                  ["--header-cart-count-delay" as string]: `${ATC_PHASE_TIMING.textSwapMs + ATC_PHASE_TIMING.addingDwellMs}ms`,
+                }
+              : undefined
+          }
+        >
+          {ticker ? (
+            <>
+              <span data-cart-count-role="outgoing">{ticker.from}</span>
+              <span data-cart-count-role="incoming">{ticker.to}</span>
+            </>
+          ) : (
+            displayedCount
+          )}
         </span>
       </span>
     </button>
@@ -138,7 +238,8 @@ export function SiteHeader({
   const [chromeLive, setChromeLive] = useState(mode === "docked");
   const shortScreen = useShortScreen();
   const navTab = ready && chromeLive ? 0 : -1;
-  const { count, openDrawer } = useCart();
+  const { count, lastChangeCause, acceptedAddRevision, openDrawer } =
+    useCart();
   const burgerRef = useRef<HTMLButtonElement>(null);
   const chromeRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -338,6 +439,25 @@ export function SiteHeader({
             className="site-header__chrome"
             aria-hidden={!ready || !chromeLive}
           >
+            <HeaderCartTrigger
+              count={count}
+              lastChangeCause={lastChangeCause}
+              acceptedAddRevision={acceptedAddRevision}
+              className="burger site-header__cart"
+              tabIndex={navTab}
+              onClick={openDrawer}
+            />
+            <button
+              ref={burgerRef}
+              type="button"
+              className="burger site-header__menu-btn"
+              tabIndex={navTab}
+              aria-expanded={menuOpen}
+              aria-controls="menu"
+              onClick={openMenu}
+            >
+              <span className="nav-label">menu</span>
+            </button>
             <nav className="site-nav" aria-label="Primary">
               {getDesktopNavItems().map((item) => {
                 const current = isDesktopNavCurrent(item, currentPath);
@@ -349,6 +469,8 @@ export function SiteHeader({
                     <HeaderCartTrigger
                       key={item.id}
                       count={count}
+                      lastChangeCause={lastChangeCause}
+                      acceptedAddRevision={acceptedAddRevision}
                       className={className}
                       tabIndex={navTab}
                       aria-current={current ? "page" : undefined}
@@ -398,23 +520,6 @@ export function SiteHeader({
                 );
               })}
             </nav>
-            <HeaderCartTrigger
-              count={count}
-              className="burger site-header__cart"
-              tabIndex={navTab}
-              onClick={openDrawer}
-            />
-            <button
-              ref={burgerRef}
-              type="button"
-              className="burger site-header__menu-btn"
-              tabIndex={navTab}
-              aria-expanded={menuOpen}
-              aria-controls="menu"
-              onClick={openMenu}
-            >
-              <span className="nav-label">menu</span>
-            </button>
           </div>
         </div>
       </header>

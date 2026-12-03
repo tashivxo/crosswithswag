@@ -8,7 +8,7 @@ import { forwardRef, useCallback, useImperativeHandle, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 export interface CartIconHandle {
-  startAnimation: () => void;
+  startAnimation: () => Promise<void>;
   stopAnimation: () => void;
 }
 
@@ -45,10 +45,13 @@ const CartIcon = forwardRef<CartIconHandle, CartIconProps>(
       isControlledRef.current = true;
 
       return {
-        startAnimation: () => {
-          if (!reducedMotion()) controls.start("animate");
+        startAnimation: async () => {
+          if (reducedMotion()) return;
+          await controls.start("animate");
         },
-        stopAnimation: () => controls.start("normal"),
+        stopAnimation: () => {
+          void controls.start("normal");
+        },
       };
     });
 
