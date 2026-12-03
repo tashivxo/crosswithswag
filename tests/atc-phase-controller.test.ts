@@ -56,10 +56,22 @@ function createControllableScheduler() {
     return true;
   }
 
+  /** Jump the clock without running callbacks (simulated event-loop stall). */
+  function stallJump(ms: number) {
+    passTime(ms);
+  }
+
+  /** Flush every timer due at the current instant (batch stall recovery). */
+  function batchDrain() {
+    runDueTasks();
+  }
+
   return {
     scheduler,
     passTime,
+    stallJump,
     runDueTasks,
+    batchDrain,
     runNextDueTask,
     pendingCount() {
       return tasks.size;
@@ -86,16 +98,32 @@ function createFakeScheduler() {
     },
   };
 
+  function runDueTasks() {
+    const due = [...tasks.entries()]
+      .filter(([, task]) => task.at <= now)
+      .sort((a, b) => a[1].at - b[1].at);
+    for (const [id, task] of due) {
+      tasks.delete(id);
+      task.fn();
+    }
+  }
+
   return {
     scheduler,
+    /** Steps to each deadline in order; avoids one-shot jump batching. */
     advance(ms: number) {
-      now += ms;
-      const due = [...tasks.entries()]
-        .filter(([, task]) => task.at <= now)
-        .sort((a, b) => a[1].at - b[1].at);
-      for (const [id, task] of due) {
-        tasks.delete(id);
-        task.fn();
+      const target = now + ms;
+      while (now < target) {
+        const nextDeadline = [...tasks.values()]
+          .filter((task) => task.at > now)
+          .reduce<number | null>(
+            (soonest, task) =>
+              soonest === null ? task.at : Math.min(soonest, task.at),
+            null,
+          );
+        const nextStop = nextDeadline === null ? target : Math.min(target, nextDeadline);
+        now = nextStop;
+        runDueTasks();
       }
     },
     pendingCount() {
@@ -190,7 +218,7 @@ describe("atc-phase-controller (PDP add-to-cart orchestration)", () => {
       expect(onAdd).toHaveBeenCalledTimes(2);
     });
 
-    it("starts the added hold when the adding timer runs after an event-loop stall", () => {
+    it("starts the added hold when stalled timers are batch-drained late", () => {
       const clock = createControllableScheduler();
       const onAdd = vi.fn();
       const controller = createAtcPhaseController({
@@ -199,15 +227,16 @@ describe("atc-phase-controller (PDP add-to-cart orchestration)", () => {
         timing: ATC_PHASE_TIMING,
       });
 
-      const addingPresentationMs =
-        ATC_PHASE_TIMING.textSwapMs + ATC_PHASE_TIMING.addingDwellMs;
-      const stallPastAddingMs = addingPresentationMs + 220;
+      const stallMs = 1500;
 
       controller.activate();
-      clock.passTime(stallPastAddingMs);
       expect(controller.phase).toBe("adding");
 
-      expect(clock.runNextDueTask()).toBe(true);
+      clock.stallJump(stallMs);
+      expect(clock.now()).toBe(stallMs);
+      expect(controller.phase).toBe("adding");
+
+      clock.batchDrain();
       expect(controller.phase).toBe("added");
 
       clock.passTime(ATC_PHASE_TIMING.addedHoldMs - 1);

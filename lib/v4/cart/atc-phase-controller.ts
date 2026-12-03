@@ -85,17 +85,12 @@ export function createAtcPhaseController(
     onAdd();
     if (disposed) return true;
 
-    const addingMs = timing.textSwapMs + timing.addingDwellMs;
-    schedule(addingMs, () => {
-      clearTimers();
+    schedule(timing.textSwapMs + timing.addingDwellMs, () => {
       setPhase("added");
       if (disposed) return;
       schedule(timing.addedHoldMs, () => {
         setPhase("idle");
       });
-    });
-    schedule(addingMs + timing.addedHoldMs, () => {
-      setPhase("idle");
     });
     return true;
   }
