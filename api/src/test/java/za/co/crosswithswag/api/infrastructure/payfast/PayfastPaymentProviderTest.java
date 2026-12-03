@@ -34,6 +34,36 @@ class PayfastPaymentProviderTest {
 
 	private static final String PASSPHRASE = "phrase";
 
+	/** PayFast custom integration checkout signing order (non-empty fields only). */
+	private static final List<String> PAYFAST_CHECKOUT_FIELD_ORDER =
+			List.of(
+					"merchant_id",
+					"merchant_key",
+					"return_url",
+					"cancel_url",
+					"notify_url",
+					"name_first",
+					"name_last",
+					"email_address",
+					"cell_number",
+					"m_payment_id",
+					"amount",
+					"item_name",
+					"item_description",
+					"custom_int1",
+					"custom_int2",
+					"custom_int3",
+					"custom_int4",
+					"custom_int5",
+					"custom_str1",
+					"custom_str2",
+					"custom_str3",
+					"custom_str4",
+					"custom_str5",
+					"email_confirmation",
+					"confirmation_address",
+					"payment_method");
+
 	@Test
 	void returnUrlCarriesOrderRef() {
 		assertThat(PayfastPaymentProvider.withRef("http://localhost:3000/order/confirmed", "SWAG-ABC123"))
@@ -59,6 +89,42 @@ class PayfastPaymentProviderTest {
 		assertThat(result.vendorFields().get("return_url"))
 				.isEqualTo("http://localhost:3000/order/confirmed?ref=SWAG-ABC123");
 		assertThat(result.vendorFields().get("signature")).isNotBlank();
+	}
+
+	@Test
+	void checkoutSignatureMatchesPayfastDocumentedFieldOrder() {
+		var props = sandboxProps();
+		var signature = new PayfastSignature();
+		var result = new PayfastPaymentProvider(props, signature).createCheckout(order());
+
+		String expected =
+				signature.forCheckout(fieldsInPayfastCheckoutOrder(result.vendorFields()), props.passphrase());
+		assertThat(result.vendorFields().get("signature")).isEqualTo(expected);
+	}
+
+	@Test
+	void checkoutVendorFieldsFollowPayfastDocumentedOrder() {
+		var result = new PayfastPaymentProvider(sandboxProps(), new PayfastSignature()).createCheckout(order());
+		List<String> payloadKeys = result.vendorFields().entrySet().stream()
+				.filter(e -> !"signature".equalsIgnoreCase(e.getKey()))
+				.map(Map.Entry::getKey)
+				.toList();
+		assertThat(orderWithinPayfastCheckoutFieldOrder(payloadKeys)).isTrue();
+		assertThat(result.vendorFields().keySet())
+				.containsExactly(
+						"merchant_id",
+						"merchant_key",
+						"return_url",
+						"cancel_url",
+						"notify_url",
+						"name_first",
+						"name_last",
+						"email_address",
+						"cell_number",
+						"m_payment_id",
+						"amount",
+						"item_name",
+						"signature");
 	}
 
 	@Test
@@ -258,6 +324,36 @@ class PayfastPaymentProviderTest {
 				"http://localhost:3000/order/confirmed",
 				"http://localhost:3000/checkout",
 				"http://localhost:8080/v1/payfast/itn");
+	}
+
+	private static Map<String, String> fieldsInPayfastCheckoutOrder(Map<String, String> vendorFields) {
+		Map<String, String> ordered = new LinkedHashMap<>();
+		for (String key : PAYFAST_CHECKOUT_FIELD_ORDER) {
+			if (!vendorFields.containsKey(key)) {
+				continue;
+			}
+			String value = vendorFields.get(key);
+			if (value == null || value.isBlank()) {
+				continue;
+			}
+			ordered.put(key, value);
+		}
+		return ordered;
+	}
+
+	private static boolean orderWithinPayfastCheckoutFieldOrder(List<String> keys) {
+		int lastIndex = -1;
+		for (String key : keys) {
+			int index = PAYFAST_CHECKOUT_FIELD_ORDER.indexOf(key);
+			if (index < 0) {
+				return false;
+			}
+			if (index <= lastIndex) {
+				return false;
+			}
+			lastIndex = index;
+		}
+		return true;
 	}
 
 	private static Order order() {
