@@ -76,7 +76,7 @@ public class PayfastPaymentProvider implements PaymentProvider {
 		fields.put("name_first", firstName(order.name()));
 		putIfNotBlank(fields, "name_last", lastName(order.name()));
 		fields.put("email_address", order.email());
-		putIfNotBlank(fields, "cell_number", order.phone());
+		putIfNotBlank(fields, "cell_number", normalizeCellForPayfast(order.phone()));
 		fields.put("m_payment_id", order.ref());
 		fields.put("amount", formatAmount(order.totalCents()));
 		fields.put("item_name", "SWAG order " + order.ref());
@@ -203,6 +203,34 @@ public class PayfastPaymentProvider implements PaymentProvider {
 		if (value != null && !value.isBlank()) {
 			fields.put(key, value.trim());
 		}
+	}
+
+	/**
+	 * PayFast expects a 10-digit South African mobile number ({@code 0XXXXXXXXX}).
+	 * Order phone is stored as entered; this normalises only for checkout.
+	 */
+	static String normalizeCellForPayfast(String phone) {
+		if (phone == null || phone.isBlank()) {
+			return null;
+		}
+		StringBuilder digits = new StringBuilder();
+		for (int i = 0; i < phone.length(); i++) {
+			char c = phone.charAt(i);
+			if (Character.isDigit(c)) {
+				digits.append(c);
+			}
+		}
+		if (digits.isEmpty()) {
+			return null;
+		}
+		String normalized = digits.toString();
+		if (normalized.length() == 11 && normalized.startsWith("27")) {
+			normalized = "0" + normalized.substring(2);
+		}
+		if (normalized.length() == 10 && normalized.charAt(0) == '0') {
+			return normalized;
+		}
+		return null;
 	}
 
 	private static String firstName(String name) {
