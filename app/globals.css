@@ -888,11 +888,15 @@ button:focus-visible {
 }
 
 .site-header__cart-count {
-  --header-cart-count-delay: 0ms;
+  --header-cart-count-delay: 280ms;
   --header-cart-count-dur: 200ms;
-  position: relative;
-  display: inline-block;
-  overflow: hidden;
+  display: inline-grid;
+  grid-template-columns: max-content;
+  grid-template-rows: 1em;
+  align-items: center;
+  justify-items: start;
+  overflow-x: visible;
+  overflow-y: hidden;
   height: 1em;
   font-size: 10px;
   font-weight: 600;
@@ -902,12 +906,12 @@ button:focus-visible {
   vertical-align: middle;
 }
 
-.site-header__cart-count[data-header-cart-count-ticking="true"] {
-  min-width: 1ch;
-}
-
 .site-header__cart-count [data-cart-count-role] {
-  display: block;
+  grid-column: 1;
+  grid-row: 1;
+  width: max-content;
+  max-width: none;
+  white-space: nowrap;
   animation-delay: var(--header-cart-count-delay);
   animation-duration: var(--header-cart-count-dur);
   animation-timing-function: var(--ease);
@@ -919,8 +923,6 @@ button:focus-visible {
 }
 
 .site-header__cart-count [data-cart-count-role="incoming"] {
-  position: absolute;
-  inset: 0;
   transform: translateY(100%);
   opacity: 0;
   animation-name: header-cart-count-in;
