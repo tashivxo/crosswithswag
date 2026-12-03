@@ -73,8 +73,10 @@ public class PayfastPaymentProvider implements PaymentProvider {
 		fields.put("return_url", withRef(properties.returnUrl(), order.ref()));
 		fields.put("cancel_url", properties.cancelUrl());
 		fields.put("notify_url", properties.notifyUrl());
-		fields.put("email_address", order.email());
 		fields.put("name_first", firstName(order.name()));
+		putIfNotBlank(fields, "name_last", lastName(order.name()));
+		fields.put("email_address", order.email());
+		putIfNotBlank(fields, "cell_number", normalizeCellForPayfast(order.phone()));
 		fields.put("m_payment_id", order.ref());
 		fields.put("amount", formatAmount(order.totalCents()));
 		fields.put("item_name", "SWAG order " + order.ref());
@@ -197,11 +199,56 @@ public class PayfastPaymentProvider implements PaymentProvider {
 		return returnUrl + separator + "ref=" + ref;
 	}
 
+	private static void putIfNotBlank(Map<String, String> fields, String key, String value) {
+		if (value != null && !value.isBlank()) {
+			fields.put(key, value.trim());
+		}
+	}
+
+	/**
+	 * PayFast expects a 10-digit South African mobile number ({@code 0XXXXXXXXX}).
+	 * Order phone is stored as entered; this normalises only for checkout.
+	 */
+	static String normalizeCellForPayfast(String phone) {
+		if (phone == null || phone.isBlank()) {
+			return null;
+		}
+		StringBuilder digits = new StringBuilder();
+		for (int i = 0; i < phone.length(); i++) {
+			char c = phone.charAt(i);
+			if (Character.isDigit(c)) {
+				digits.append(c);
+			}
+		}
+		if (digits.isEmpty()) {
+			return null;
+		}
+		String normalized = digits.toString();
+		if (normalized.length() == 11 && normalized.startsWith("27")) {
+			normalized = "0" + normalized.substring(2);
+		}
+		if (normalized.length() == 10 && normalized.charAt(0) == '0') {
+			return normalized;
+		}
+		return null;
+	}
+
 	private static String firstName(String name) {
 		if (name == null || name.isBlank()) {
 			return "Guest";
 		}
 		int space = name.indexOf(' ');
 		return space > 0 ? name.substring(0, space) : name;
+	}
+
+	private static String lastName(String name) {
+		if (name == null || name.isBlank()) {
+			return null;
+		}
+		int space = name.indexOf(' ');
+		if (space <= 0 || space >= name.length() - 1) {
+			return null;
+		}
+		return name.substring(space + 1).trim();
 	}
 }
