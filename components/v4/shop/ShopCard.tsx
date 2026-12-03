@@ -164,6 +164,7 @@ export function ShopCard({
         data-state={cardState}
         onClick={onAdd}
         aria-live="polite"
+        aria-disabled={isLocked || undefined}
       >
         <span className="land-atc__label">
           <AtcPhaseLabel text={label} />
