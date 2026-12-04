@@ -33,6 +33,7 @@ import {
 import { CartIcon, type CartIconHandle } from "@/components/icons/cart";
 import { ATC_PHASE_TIMING } from "@/lib/v4/cart/atc-phase-controller";
 import {
+  headerCartRollFrom,
   shouldRollHeaderCartCount,
   type HeaderCartCountCause,
 } from "@/lib/v4/cart/header-cart-count-roll";
@@ -114,7 +115,11 @@ function HeaderCartTrigger({
     : newRevision && settledCount !== count
       ? {
           revision: acceptedAddRevision,
-          from: settledCount,
+          from: headerCartRollFrom({
+            settledCount,
+            count,
+            activeRoll: roll,
+          }),
           to: count,
           delayMs: HEADER_CART_ADDING_BEAT_MS,
         }
@@ -151,7 +156,10 @@ function HeaderCartTrigger({
     addBounceGenRef.current += 1;
     addBounceActiveRef.current = false;
     iconRef.current?.stopAnimation();
-  }, [reduce]);
+    setRoll(null);
+    setSettledCount(count);
+    setAppliedRevision(acceptedAddRevision);
+  }, [reduce, count, acceptedAddRevision]);
 
   useEffect(() => {
     if (!roll) return undefined;
