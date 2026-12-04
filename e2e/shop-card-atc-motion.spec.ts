@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test";
 import {
+  clickLandAtc,
   headerCartButton,
+  selectLandSizeAndReady,
   skipPreloader,
   waitForChrome,
+  waitForLandAtcReady,
 } from "./support/atc-motion-helpers";
 
 function dispatchBlackCard(page: import("@playwright/test").Page) {
@@ -33,6 +36,7 @@ test.describe("shop card add-to-cart motion (mobile)", () => {
     const card = dispatchBlackCard(page);
     await card.scrollIntoViewIfNeeded();
     const atc = card.locator("button.land-atc");
+    await waitForLandAtcReady(atc);
     await atc.click();
 
     await expect(atc).toContainText(/pick a size/i);
@@ -49,10 +53,10 @@ test.describe("shop card add-to-cart motion (mobile)", () => {
 
     const card = dispatchBlackCard(page);
     await card.scrollIntoViewIfNeeded();
-    await card.locator("button.land-size").filter({ hasText: /^M$/ }).click();
+    await selectLandSizeAndReady(card, "M");
 
     const atc = card.locator("button.land-atc");
-    await atc.click();
+    await clickLandAtc(card);
     await expect(atc).toContainText(/adding/i);
     await expect(atc).toHaveAttribute("aria-disabled", "true");
 
@@ -75,11 +79,11 @@ test.describe("shop card add-to-cart motion (mobile)", () => {
 
     const card = dispatchBlackCard(page);
     await card.scrollIntoViewIfNeeded();
-    await card.locator("button.land-size").filter({ hasText: /^M$/ }).click();
+    await selectLandSizeAndReady(card, "M");
 
     const atc = card.locator("button.land-atc");
     await expect(atc).toHaveAttribute("aria-live", "polite");
-    await atc.click();
+    await clickLandAtc(card);
     await expect(atc).toContainText(/added/i, { timeout: 3_000 });
   });
 
@@ -91,10 +95,10 @@ test.describe("shop card add-to-cart motion (mobile)", () => {
 
     const card = dispatchBlackCard(page);
     await card.scrollIntoViewIfNeeded();
-    await card.locator("button.land-size").filter({ hasText: /^M$/ }).click();
+    await selectLandSizeAndReady(card, "M");
 
     const atc = card.locator("button.land-atc");
-    await atc.click();
+    await clickLandAtc(card);
     await expect(atc).toContainText(/adding/i);
     await expect(atc).toHaveAttribute("aria-disabled", "true");
 

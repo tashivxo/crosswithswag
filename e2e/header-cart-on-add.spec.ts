@@ -20,9 +20,15 @@ import {
   readIncomingAnimTiming,
   readIncomingRollProbe,
   readIncomingRollWaaPI,
+  clickLandAtc,
+  clickPdpAtc,
+  selectLandSizeAndReady,
+  selectPdpSize,
   skipPreloader,
   waitForChrome,
   waitForIncomingRollOnsetCount,
+  waitForLandAtcReady,
+  waitForPdpAtcReady,
 } from "./support/atc-motion-helpers";
 
 const ADDING_BEAT_MS = 180;
@@ -63,8 +69,8 @@ async function seedCartQuantityNine(page: Page) {
   await waitForChrome(page);
   const black = landCard(page, /dispatch black/i);
   await black.scrollIntoViewIfNeeded();
-  await black.locator("button.land-size").filter({ hasText: /^M$/ }).click();
-  await black.locator("button.land-atc").click();
+  await selectLandSizeAndReady(black, "M");
+  await clickLandAtc(black);
   const cart = headerCartButton(page);
   await expect(cart).toHaveAttribute("aria-label", "Cart (1)", { timeout: 10_000 });
   await cart.click();
@@ -87,11 +93,12 @@ test.describe("header cart count roll (mobile)", () => {
   }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
 
     await expect(headerCartButton(page)).toHaveAttribute("aria-label", "Cart (0)");
 
-    await page.locator(".pdp-size").filter({ hasText: /^M$/ }).click();
-    await page.locator("button.pdp-atc").first().click();
+    await selectPdpSize(page, "M");
+    await clickPdpAtc(page);
 
     await expectHeaderCountRollAfterAdd(page, { from: "0", to: "1" });
   });
@@ -101,10 +108,11 @@ test.describe("header cart count roll (mobile)", () => {
   }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
 
     const cart = headerCartButton(page);
-    await page.locator(".pdp-size").filter({ hasText: /^M$/ }).click();
-    await page.locator("button.pdp-atc").first().click();
+    await selectPdpSize(page, "M");
+    await clickPdpAtc(page);
     await expectHeaderCountRollAfterAdd(page, { from: "0", to: "1" });
 
     await cart.click();
@@ -138,10 +146,11 @@ test.describe("header cart reduced-motion toggle mid-roll", () => {
   }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
 
     const cart = headerCartButton(page);
-    await page.locator(".pdp-size").filter({ hasText: /^M$/ }).click();
-    await page.locator("button.pdp-atc").first().click();
+    await selectPdpSize(page, "M");
+    await clickPdpAtc(page);
     await expect(cart).toHaveAttribute("aria-label", "Cart (1)");
 
     await expect
@@ -170,10 +179,11 @@ test.describe("header cart reduced-motion toggle mid-roll", () => {
   }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
 
     const cart = headerCartButton(page);
-    await page.locator(".pdp-size").filter({ hasText: /^M$/ }).click();
-    await page.locator("button.pdp-atc").first().click();
+    await selectPdpSize(page, "M");
+    await clickPdpAtc(page);
     await expect(cart).toHaveAttribute("aria-label", "Cart (1)");
 
     await waitForIncomingRollOnsetCount(page, 1);
@@ -212,10 +222,11 @@ test.describe("header cart count roll (reduced motion)", () => {
   }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
 
     const cart = headerCartButton(page);
-    await page.locator(".pdp-size").filter({ hasText: /^M$/ }).click();
-    await page.locator("button.pdp-atc").first().click();
+    await selectPdpSize(page, "M");
+    await clickPdpAtc(page);
 
     await expect(cart).toHaveAttribute("aria-label", "Cart (1)");
     const visual = await readHeaderCartVisual(page);
@@ -241,13 +252,13 @@ test.describe("header cart ticker edge cases (mobile)", () => {
     const black = landCard(page, /dispatch black/i);
     const white = landCard(page, /dispatch white/i);
     await black.scrollIntoViewIfNeeded();
-    await black.locator("button.land-size").filter({ hasText: /^M$/ }).click();
-    await white.locator("button.land-size").filter({ hasText: /^M$/ }).click();
+    await selectLandSizeAndReady(black, "M");
+    await selectLandSizeAndReady(white, "M");
 
-    await black.locator("button.land-atc").click();
+    await clickLandAtc(black);
     await waitForIncomingRollOnsetCount(page, 1);
 
-    await white.locator("button.land-atc").click();
+    await clickLandAtc(white);
     await expect(headerCartButton(page)).toHaveAttribute("aria-label", "Cart (2)");
 
     await expect
@@ -298,8 +309,8 @@ test.describe("header cart ticker edge cases (mobile)", () => {
 
     const white = landCard(page, /dispatch white/i);
     await white.scrollIntoViewIfNeeded();
-    await white.locator("button.land-size").filter({ hasText: /^M$/ }).click();
-    await white.locator("button.land-atc").click();
+    await selectLandSizeAndReady(white, "M");
+    await clickLandAtc(white);
 
     await expect(headerCartButton(page)).toHaveAttribute("aria-label", "Cart (10)");
     await expectIncomingRollAnimationStarted(page);
@@ -327,8 +338,9 @@ test.describe("header cart add bounce (desktop)", { tag: "@header-desktop" }, ()
   }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
-    await page.locator(".pdp-size").filter({ hasText: /^M$/ }).click();
-    await page.locator("button.pdp-atc").first().click();
+    await waitForPdpAtcReady(page);
+    await selectPdpSize(page, "M");
+    await clickPdpAtc(page);
     await expect(headerCartButton(page)).toHaveAttribute("aria-label", "Cart (1)");
 
     await expect
@@ -355,8 +367,9 @@ test.describe("header cart add bounce (desktop)", { tag: "@header-desktop" }, ()
   }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
-    await page.locator(".pdp-size").filter({ hasText: /^M$/ }).click();
-    await page.locator("button.pdp-atc").first().click();
+    await waitForPdpAtcReady(page);
+    await selectPdpSize(page, "M");
+    await clickPdpAtc(page);
     await expect(headerCartButton(page)).toHaveAttribute("aria-label", "Cart (1)");
 
     const cart = headerCartButton(page);

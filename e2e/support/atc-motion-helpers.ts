@@ -43,6 +43,61 @@ export async function waitForChrome(page: Page) {
   await page.locator("#preloader.gone").waitFor({ timeout: 15_000 }).catch(() => {});
 }
 
+/** PDP / shop ATC handlers mount in `useLayoutEffect`; wait before real clicks. */
+export async function waitForPdpAtcReady(
+  page: Page,
+  which: "main" | "sticky" = "main",
+) {
+  const sel =
+    which === "main" ? "button.pdp-atc" : "button.pdp-sticky__atc";
+  await expect(page.locator(sel).first()).toHaveAttribute("data-atc-ready", "true", {
+    timeout: 15_000,
+  });
+}
+
+export async function waitForLandAtcReady(atc: Locator) {
+  await expect(atc).toHaveAttribute("data-atc-ready", "true", { timeout: 15_000 });
+}
+
+export async function selectPdpSize(page: Page, size: string) {
+  const sizeBtn = page.locator(".pdp-size").filter({
+    hasText: new RegExp(`^${size}$`),
+  });
+  await sizeBtn.click();
+  await expect(sizeBtn).toHaveAttribute("aria-pressed", "true");
+  await waitForPdpAtcReady(page);
+}
+
+export async function clickPdpAtc(
+  page: Page,
+  options?: { sticky?: boolean },
+) {
+  const btn = options?.sticky
+    ? page.locator("button.pdp-sticky__atc")
+    : page.locator("button.pdp-atc").first();
+  await expect(btn).toHaveAttribute("data-atc-ready", "true");
+  await btn.click();
+}
+
+export async function selectLandSizeAndReady(
+  card: Locator,
+  size: string,
+) {
+  const sizeBtn = card.locator("button.land-size").filter({
+    hasText: new RegExp(`^${size}$`),
+  });
+  await sizeBtn.click();
+  await expect(sizeBtn).toHaveAttribute("aria-pressed", "true");
+  const atc = card.locator("button.land-atc");
+  await waitForLandAtcReady(atc);
+}
+
+export async function clickLandAtc(card: Locator) {
+  const atc = card.locator("button.land-atc");
+  await waitForLandAtcReady(atc);
+  await atc.click();
+}
+
 /**
  * The header mounts two cart triggers; CSS hides one per breakpoint (<900px mobile
  * chrome, ≥900px inline nav). Never use `.first()` on the union — pick the visible one.

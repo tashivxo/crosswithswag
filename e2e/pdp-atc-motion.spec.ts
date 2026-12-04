@@ -2,8 +2,10 @@ import { expect, test } from "@playwright/test";
 import {
   headerCartButton,
   PDP_BLACK,
+  selectPdpSize,
   skipPreloader,
   waitForChrome,
+  waitForPdpAtcReady,
 } from "./support/atc-motion-helpers";
 
 const PDP_WHITE = "/current?product=product-express-dispatch-white";
@@ -16,14 +18,14 @@ const pdpLiveRegion = (page: import("@playwright/test").Page) =>
   page.locator('.pdp-panel [aria-live="polite"]').first();
 
 async function selectSizeM(page: import("@playwright/test").Page) {
-  await page.locator(".pdp-size").filter({ hasText: /^M$/ }).click();
+  await selectPdpSize(page, "M");
 }
 
 async function selectSize(
   page: import("@playwright/test").Page,
   size: string,
 ) {
-  await page.locator(".pdp-size").filter({ hasText: new RegExp(`^${size}$`) }).click();
+  await selectPdpSize(page, size);
 }
 
 async function revealStickyAtc(page: import("@playwright/test").Page) {
@@ -102,6 +104,7 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
   test("main ATC draws check then added with busy lock", async ({ page }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
     await selectSizeM(page);
 
     const main = mainAtc(page);
@@ -121,6 +124,7 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
   test("rapid repeat activations commit only one addLine", async ({ page }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
     await selectSizeM(page);
 
     const main = mainAtc(page);
@@ -140,6 +144,7 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
   }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
     await page.clock.install();
     await selectSizeM(page);
 
@@ -172,6 +177,7 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
   test("sticky ATC follows the same check then added labels", async ({ page }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
     await selectSizeM(page);
     await revealStickyAtc(page);
 
@@ -188,6 +194,7 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
   test("polite live region announces adding then added", async ({ page }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
     await selectSizeM(page);
 
     const live = pdpLiveRegion(page);
@@ -203,6 +210,7 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
   }) => {
     await page.goto(PDP_WHITE, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
     await selectSize(page, "3XL");
 
     const main = mainAtc(page);
@@ -267,6 +275,7 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
     await page.clock.install();
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
     await selectSizeM(page);
 
     const main = mainAtc(page);
@@ -327,6 +336,7 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
   }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
+    await waitForPdpAtcReady(page);
     await selectSizeM(page);
 
     const main = mainAtc(page);
