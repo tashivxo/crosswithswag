@@ -24,7 +24,7 @@ import {
   waitForIncomingRollOnsetCount,
 } from "./support/atc-motion-helpers";
 
-const ADDING_BEAT_MS = 280;
+const ADDING_BEAT_MS = 180;
 const SHOP = "/#shop";
 
 function landCard(page: Page, name: RegExp) {

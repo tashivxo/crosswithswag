@@ -44,6 +44,54 @@ async function programmaticAtcClick(locator: import("@playwright/test").Locator)
   });
 }
 
+/** The off-stage ATC layer stays in the DOM under visibility: hidden. */
+const VISIBLE_TEXT = { useInnerText: true } as const;
+
+const addingToAddedMs = 180;
+const addedHoldMs = 900;
+
+async function readAtcStackWidth(
+  button: import("@playwright/test").Locator,
+): Promise<number> {
+  const stack = button.locator("[data-atc-stack]");
+  await expect(stack).toBeAttached();
+  const box = await stack.boundingBox();
+  expect(box).not.toBeNull();
+  return box!.width;
+}
+
+function expectStackWidthsStable(widths: number[], tolerancePx = 0.5) {
+  const [first, ...rest] = widths;
+  for (const w of rest) {
+    expect(Math.abs(w - first)).toBeLessThanOrEqual(tolerancePx);
+  }
+}
+
+async function assertAtcStackWidthStableThroughMorph(
+  page: import("@playwright/test").Page,
+  button: import("@playwright/test").Locator,
+) {
+  const successLayer = button.locator("[data-atc-success-layer]");
+  await expect(successLayer).toBeVisible();
+
+  const stackWidths: number[] = [];
+  stackWidths.push(await readAtcStackWidth(button));
+  await page.clock.runFor(100);
+  stackWidths.push(await readAtcStackWidth(button));
+  await page.clock.runFor(100);
+  stackWidths.push(await readAtcStackWidth(button));
+  expectStackWidthsStable(stackWidths);
+
+  await page.clock.runFor(Math.max(0, addingToAddedMs - 200));
+  await expect(button).toContainText(/added/i, VISIBLE_TEXT);
+  await expect(successLayer).toBeVisible();
+
+  await page.clock.runFor(addedHoldMs);
+  await expect(button).toHaveText(/add to cart/i, VISIBLE_TEXT);
+  stackWidths.push(await readAtcStackWidth(button));
+  expectStackWidthsStable(stackWidths);
+}
+
 test.describe("PDP add-to-cart motion (mobile)", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -51,23 +99,22 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
     await skipPreloader(page);
   });
 
-  test("main ATC crossfades adding… then added with busy lock", async ({ page }) => {
+  test("main ATC draws check then added with busy lock", async ({ page }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
     await selectSizeM(page);
 
     const main = mainAtc(page);
-    await expect(main).toHaveText(/add to cart/i);
+    await expect(main).toHaveText(/add to cart/i, VISIBLE_TEXT);
+    await page.clock.install();
     await main.click();
 
     await expect(main).toHaveAttribute("aria-busy", "true");
-    await expect(main).toHaveAttribute("aria-disabled", "true");
-    await expect(main).toContainText(/adding/i);
+    await expect(main).not.toHaveAttribute("aria-disabled", "true");
+    await expect(main.locator("[data-atc-check]")).toBeVisible();
+    await expect(main).not.toContainText(/adding/i, VISIBLE_TEXT);
 
-    await expect(main).toContainText(/added/i, { timeout: 2_500 });
-    await expect(main).toHaveAttribute("aria-busy", "true");
-
-    await expect(main).toHaveText(/add to cart/i, { timeout: 3_500 });
+    await assertAtcStackWidthStableThroughMorph(page, main);
     await expect(main).not.toHaveAttribute("aria-disabled", "true");
   });
 
@@ -101,12 +148,14 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
     await expect(sticky).toBeAttached();
 
     await main.click();
-    await expect(main).toContainText(/adding/i);
+    await expect(main).toHaveAttribute("aria-busy", "true");
+    await expect(main.locator("[data-atc-check]")).toBeVisible();
+    await expect(main).not.toContainText(/adding/i, VISIBLE_TEXT);
 
-    // Do not scroll to reveal the sticky bar here — ~1180ms phase is shorter than reveal.
+    // Do not scroll to reveal the sticky bar here — ~1080ms phase is shorter than reveal.
     // Sticky chrome visibility is covered by the sticky label crossfade test.
-    await expect(main).toHaveAttribute("aria-disabled", "true");
-    await expect(sticky).toHaveAttribute("aria-disabled", "true");
+    await expect(main).not.toHaveAttribute("aria-disabled", "true");
+    await expect(sticky).not.toHaveAttribute("aria-disabled", "true");
     await expect(sticky).toHaveAttribute("aria-busy", "true");
 
     await expect(headerCartButton(page)).toHaveAttribute(
@@ -120,17 +169,20 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
     await expect(headerCartButton(page)).toHaveAttribute("aria-label", "Cart (1)");
   });
 
-  test("sticky ATC follows the same adding→added labels", async ({ page }) => {
+  test("sticky ATC follows the same check then added labels", async ({ page }) => {
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
     await selectSizeM(page);
     await revealStickyAtc(page);
 
     const sticky = stickyAtc(page);
+    await page.clock.install();
     await sticky.click();
     await expect(sticky).toHaveAttribute("aria-busy", "true");
-    await expect(sticky).toContainText(/adding/i);
-    await expect(sticky).toContainText(/added/i, { timeout: 2_500 });
+    await expect(sticky).not.toHaveAttribute("aria-disabled", "true");
+    await expect(sticky.locator("[data-atc-check]")).toBeVisible();
+    await expect(sticky).not.toContainText(/adding/i, VISIBLE_TEXT);
+    await assertAtcStackWidthStableThroughMorph(page, sticky);
   });
 
   test("polite live region announces adding then added", async ({ page }) => {
@@ -158,9 +210,10 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
     const live = pdpLiveRegion(page);
     const blackCw = page.getByRole("button", { name: "dispatch black", exact: true });
 
-    await expect(main).toHaveText(/add to cart/i);
+    await expect(main).toHaveText(/add to cart/i, VISIBLE_TEXT);
     await main.click();
-    await expect(main).toContainText(/adding/i);
+    await expect(main).toHaveAttribute("aria-busy", "true");
+    await expect(main).not.toContainText(/adding/i, VISIBLE_TEXT);
 
     await blackCw.click();
     await expect(page.locator(".pdp-colourway-name")).toHaveText("dispatch black");
@@ -185,7 +238,7 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
       const samples: { btn: string; live: string }[] = [];
       for (let i = 0; i < 12; i += 1) {
         samples.push({
-          btn: (mainEl?.textContent ?? "").replace(/\s+/g, " ").trim(),
+          btn: ((mainEl as HTMLElement | null)?.innerText ?? "").replace(/\s+/g, " ").trim(),
           live: (liveEl?.textContent ?? "").trim(),
         });
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -211,12 +264,9 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
   test("size change during adding keeps lock feedback — not idle add to cart", async ({
     page,
   }) => {
-    const addingToAddedMs = 280;
-    const addedHoldMs = 900;
-
+    await page.clock.install();
     await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
     await waitForChrome(page);
-    await page.clock.install();
     await selectSizeM(page);
 
     const main = mainAtc(page);
@@ -225,35 +275,34 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
     await expect(sticky).toBeAttached();
 
     await main.click();
-    await expect(main).toContainText(/adding/i);
+    await expect(main).toHaveAttribute("aria-busy", "true");
     await expect(live).toContainText(/adding/i);
 
     await selectSize(page, "L");
     await expect(page.locator(".pdp-size[aria-pressed='true']")).toHaveText("L");
 
-    await expect(main).toHaveAttribute("aria-disabled", "true");
-    await expect(sticky).toHaveAttribute("aria-disabled", "true");
-    await expect(main).not.toHaveText(/add to cart/i);
-    await expect(sticky).not.toHaveText(/add to cart/i);
+    await expect(main).not.toHaveAttribute("aria-disabled", "true");
+    await expect(sticky).not.toHaveAttribute("aria-disabled", "true");
     await expect(main).toHaveAttribute("aria-busy", "true");
     await expect(sticky).toHaveAttribute("aria-busy", "true");
-    await expect(main).toContainText(/adding/i);
-    await expect(sticky).toContainText(/adding/i);
-    await expect(main).not.toHaveText(/added/i);
-    await expect(sticky).not.toHaveText(/added/i);
+    await expect(main).toContainText(/adding/i, VISIBLE_TEXT);
+    await expect(sticky).toContainText(/adding/i, VISIBLE_TEXT);
+    await expect(main).not.toContainText(/added/i, VISIBLE_TEXT);
+    await expect(sticky).not.toContainText(/added/i, VISIBLE_TEXT);
+    await expect(main.locator("[data-atc-check][data-visible='true']")).toHaveCount(0);
 
     await page.clock.runFor(addingToAddedMs);
     await expect(live).toContainText(/added/i);
 
     // Accepted add was size M — live announces added; CTAs stay neutral locked, not claiming L.
-    await expect(main).toHaveAttribute("aria-disabled", "true");
-    await expect(sticky).toHaveAttribute("aria-disabled", "true");
-    await expect(main).toContainText(/adding/i);
-    await expect(sticky).toContainText(/adding/i);
-    await expect(main).not.toHaveText(/added/i);
-    await expect(sticky).not.toHaveText(/added/i);
-    await expect(main).not.toHaveText(/add to cart/i);
-    await expect(sticky).not.toHaveText(/add to cart/i);
+    await expect(main).not.toHaveAttribute("aria-disabled", "true");
+    await expect(sticky).not.toHaveAttribute("aria-disabled", "true");
+    await expect(main).toContainText(/adding/i, VISIBLE_TEXT);
+    await expect(sticky).toContainText(/adding/i, VISIBLE_TEXT);
+    await expect(main).not.toContainText(/added/i, VISIBLE_TEXT);
+    await expect(sticky).not.toContainText(/added/i, VISIBLE_TEXT);
+    await expect(main).not.toContainText(/^add to cart/i, VISIBLE_TEXT);
+    await expect(sticky).not.toContainText(/^add to cart/i, VISIBLE_TEXT);
     await expect(live).toContainText(/added/i);
 
     await expect(headerCartButton(page)).toHaveAttribute("aria-label", "Cart (1)");
@@ -266,10 +315,10 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
     await page.locator(".cart-drawer__close").click();
 
     await page.clock.runFor(addedHoldMs);
-    await expect(main).toHaveText(/add to cart/i);
+    await expect(main).toHaveText(/add to cart/i, VISIBLE_TEXT);
     await expect(main).not.toHaveAttribute("aria-disabled", "true");
     await expect(sticky).not.toHaveAttribute("aria-disabled", "true");
-    await expect(sticky).toHaveText(/add to cart/i);
+    await expect(sticky).toHaveText(/add to cart/i, VISIBLE_TEXT);
     await expect(live).toHaveText("");
   });
 
@@ -289,16 +338,16 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
     });
 
     await main.click();
-    await expect(main).toContainText(/added/i, { timeout: 2_500 });
+    await expect(main).toContainText(/added/i, { ...VISIBLE_TEXT, timeout: 2_500 });
 
     await whiteCw.click();
     await expect(page.locator(".pdp-colourway-name")).toHaveText("dispatch white");
     await expect(page.locator(".pdp-size[aria-pressed='true']")).toHaveText("M");
 
-    await expect(main).toHaveAttribute("aria-disabled", "true");
-    await expect(sticky).toHaveAttribute("aria-disabled", "true");
-    await expect(main).not.toHaveText(/add to cart/i);
-    await expect(sticky).not.toHaveText(/add to cart/i);
+    await expect(main).not.toHaveAttribute("aria-disabled", "true");
+    await expect(sticky).not.toHaveAttribute("aria-disabled", "true");
+    await expect(main).not.toHaveText(/add to cart/i, VISIBLE_TEXT);
+    await expect(sticky).not.toHaveText(/add to cart/i, VISIBLE_TEXT);
     await expect(live).toContainText(/added/i);
     await expect(live).not.toContainText(/dispatch white/i);
   });

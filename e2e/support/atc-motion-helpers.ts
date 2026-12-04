@@ -3,10 +3,10 @@ import { expect, type Locator, type Page } from "@playwright/test";
 export const PDP_BLACK = "/current?product=product-express-dispatch-black";
 
 /** Matches `ATC_PHASE_TIMING.textSwapMs + addingDwellMs` on the header badge. */
-export const HEADER_CART_ADDING_BEAT_MS = 280;
+export const HEADER_CART_ADDING_BEAT_MS = 180;
 /** Incoming roll duration in `globals.css` (`--header-cart-count-dur`). */
 export const HEADER_CART_ROLL_MS = 200;
-/** First digit roll: adding beat (280ms) + roll (200ms) + WebKit slack. */
+/** First digit roll: adding beat (180ms) + roll (200ms) + WebKit slack. */
 export const HEADER_CART_FIRST_ROLL_ONSET_MS = 1_500;
 /** Second onset after another full adding beat + roll. */
 export const HEADER_CART_SECOND_ROLL_ONSET_MS =
