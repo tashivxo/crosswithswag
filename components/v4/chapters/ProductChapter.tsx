@@ -394,6 +394,13 @@ export function ProductChapter() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const prevProductRef = useRef<StandardProduct | null>(null);
   const sizeRef = useRef(selectedSize);
+  const routerOpGenRef = useRef(0);
+  useEffect(() => {
+    const genAtMount = routerOpGenRef.current;
+    return () => {
+      routerOpGenRef.current = genAtMount + 1;
+    };
+  }, []);
   useEffect(() => {
     sizeRef.current = selectedSize;
   }, [selectedSize]);
@@ -406,7 +413,9 @@ export function ProductChapter() {
   useEffect(() => {
     const cleaned = stripSizeParam(window.location.search);
     if (cleaned === null) return;
+  const opGen = ++routerOpGenRef.current;
     startTransition(() => {
+      if (opGen !== routerOpGenRef.current) return;
       router.replace(`${pathname}${cleaned}${window.location.hash}`, { scroll: false });
     });
   }, [params, pathname, router]);
@@ -439,7 +448,9 @@ export function ProductChapter() {
       setPending(plan.pending);
     });
     window.history.replaceState(window.history.state, "", plan.url);
+    const opGen = ++routerOpGenRef.current;
     startTransition(() => {
+      if (opGen !== routerOpGenRef.current) return;
       router.replace(plan.url, { scroll: false });
     });
   };
