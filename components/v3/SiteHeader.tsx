@@ -70,7 +70,7 @@ function subscribeReducedMotion(onStoreChange: () => void) {
 }
 
 function getReducedMotion() {
-  return window.matchMedia(REDUCE_MOTION_QUERY).matches;
+  return prefersReducedMotion();
 }
 
 function HeaderCartTrigger({

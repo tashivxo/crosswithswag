@@ -65,7 +65,7 @@ export type HeaderCartVisual = {
 export async function readHeaderCartVisual(page: Page): Promise<HeaderCartVisual> {
   const count = headerCartCountBadge(page);
   return count.evaluate((el) => ({
-    text: (el.innerText ?? el.textContent ?? "").trim(),
+    text: ("innerText" in el ? el.innerText : el.textContent ?? "").trim(),
     ticking: el.getAttribute("data-header-cart-count-ticking"),
     outgoing:
       el.querySelector('[data-cart-count-role="outgoing"]')?.textContent?.trim() ??
