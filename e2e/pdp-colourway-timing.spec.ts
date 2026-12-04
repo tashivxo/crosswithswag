@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const BLACK = "/current?product=product-express-dispatch-black";
 const LABEL_A = "dispatch black";
@@ -128,7 +130,9 @@ test.describe("PDP colourway click-to-swap timing at 1440", () => {
       firstClickGallerySrc: summary(firstImg),
       inPageName: summary(inPage),
     };
-    const out = process.env.COLOURWAY_TIMING_OUT ?? "/tmp/colourway-timing.json";
+    const out =
+      process.env.COLOURWAY_TIMING_OUT ??
+      join(tmpdir(), "colourway-timing.json");
     writeFileSync(out, JSON.stringify(payload, null, 2));
     // eslint-disable-next-line no-console
     console.log("colourway-timing", JSON.stringify(payload));
