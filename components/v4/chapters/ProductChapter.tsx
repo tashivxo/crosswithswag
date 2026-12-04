@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   startTransition,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -446,6 +445,11 @@ export function ProductChapter() {
     }
   }, [product]);
 
+  function handleSelectSize(size: ProductSize) {
+    sizeRef.current = size;
+    flushSync(() => setSelectedSize(size));
+  }
+
   const selectColourway = (nextSlug: string) => {
     const plan = colourwayClickPlan({
       currentSlug: slug,
@@ -472,11 +476,6 @@ export function ProductChapter() {
       </section>
     );
   }
-
-  const handleSelectSize = useCallback((size: ProductSize) => {
-    sizeRef.current = size;
-    flushSync(() => setSelectedSize(size));
-  }, []);
 
   const related = relatedProducts();
 
