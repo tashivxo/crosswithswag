@@ -3,7 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { startTransition, useEffect, useMemo, useRef, useState, type Ref } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { flushSync } from "react-dom";
 import { Reveal } from "@/components/v3/Reveal";
 import { AtcButtonContent } from "@/components/v4/cart/AtcButtonContent";
@@ -199,7 +207,7 @@ function PurchasePanel({
   onSelectColourway: (slug: string) => void;
 }) {
   const { addLine } = useCart();
-  const { phase, isLocked, feedbackActive, activate } = useAtcPhase(
+  const { phase, isLocked, feedbackActive, activate, ready: atcReady } = useAtcPhase(
     () => {
       if (selectedSize) addLine(product, selectedSize);
     },
@@ -245,7 +253,7 @@ function PurchasePanel({
   // so the button needs an explicit name for the whole success window.
   const successAriaLabel = checkVisible ? lockPhaseLabel : undefined;
   const onAtcClick = () => {
-    if (!canAdd || isLocked) return;
+    if (!atcReady || !canAdd || isLocked) return;
     activate();
   };
 
@@ -327,7 +335,8 @@ function PurchasePanel({
         type="button"
         ref={mainAtcRef}
         className="btn btn--clay pdp-atc"
-        disabled={soldOut}
+        data-atc-ready={atcReady ? "true" : "false"}
+        disabled={soldOut || !atcReady}
         aria-busy={busy || undefined}
         aria-disabled={needsSize || undefined}
         aria-label={successAriaLabel}
@@ -356,7 +365,8 @@ function PurchasePanel({
         <button
           type="button"
           className="btn btn--clay pdp-sticky__atc"
-          disabled={soldOut}
+          data-atc-ready={atcReady ? "true" : "false"}
+          disabled={soldOut || !atcReady}
           aria-busy={busy || undefined}
           aria-disabled={needsSize || undefined}
           aria-label={successAriaLabel}
@@ -413,7 +423,7 @@ export function ProductChapter() {
   useEffect(() => {
     const cleaned = stripSizeParam(window.location.search);
     if (cleaned === null) return;
-  const opGen = ++routerOpGenRef.current;
+    const opGen = ++routerOpGenRef.current;
     startTransition(() => {
       if (opGen !== routerOpGenRef.current) return;
       router.replace(`${pathname}${cleaned}${window.location.hash}`, { scroll: false });
@@ -463,6 +473,11 @@ export function ProductChapter() {
     );
   }
 
+  const handleSelectSize = useCallback((size: ProductSize) => {
+    sizeRef.current = size;
+    flushSync(() => setSelectedSize(size));
+  }, []);
+
   const related = relatedProducts();
 
   return (
@@ -486,7 +501,7 @@ export function ProductChapter() {
           product={product}
           selectedSize={selectedSize}
           headingRef={headingRef}
-          onSelectSize={setSelectedSize}
+          onSelectSize={handleSelectSize}
           onSelectColourway={selectColourway}
         />
       </section>

@@ -15,6 +15,8 @@ export type AtcPhaseIdentity = {
 export type UseAtcPhase = {
   phase: AtcPhase;
   isLocked: boolean;
+  /** Controller wired after first layout effect — avoid silent no-ops before this. */
+  ready: boolean;
   /** True only while adding/added and the current choice is the accepted snapshot. */
   feedbackActive: boolean;
   activate: () => boolean;
@@ -45,6 +47,7 @@ export function useAtcPhase(
   const onAddRef = useRef(onAdd);
   const identityRef = useRef(identity);
   const controllerRef = useRef<AtcPhaseController | null>(null);
+  const [ready, setReady] = useState(false);
   const [phase, setPhase] = useState<AtcPhase>("idle");
   const [accepted, setAccepted] = useState<{
     productKey: string;
@@ -67,11 +70,13 @@ export function useAtcPhase(
       },
     });
     controllerRef.current = controller;
+    setReady(true);
     const unsubscribe = controller.subscribe((next) => {
       setPhase(next);
       if (next === "idle") setAccepted(null);
     });
     return () => {
+      setReady(false);
       unsubscribe();
       controller.dispose();
       if (controllerRef.current === controller) {
@@ -90,6 +95,7 @@ export function useAtcPhase(
   return {
     phase,
     isLocked,
+    ready,
     feedbackActive: isLocked && sameIdentity(identity, accepted),
     activate,
     flashNeedSize,

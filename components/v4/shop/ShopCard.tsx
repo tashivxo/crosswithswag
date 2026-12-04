@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import { AtcPhaseLabel } from "@/components/v4/cart/AtcPhaseLabel";
@@ -30,7 +31,7 @@ export function ShopCard({
 }) {
   const { addLine } = useCart();
   const [size, setSize] = useState<ProductSize | null>(null);
-  const { phase, isLocked, feedbackActive, activate, flashNeedSize } =
+  const { phase, isLocked, feedbackActive, activate, flashNeedSize, ready: atcReady } =
     useAtcPhase(
       () => {
         if (size) addLine(product, size);
@@ -39,7 +40,7 @@ export function ShopCard({
     );
 
   const onAdd = () => {
-    if (isLocked) return;
+    if (!atcReady || isLocked) return;
     if (!size) {
       flashNeedSize();
       return;
@@ -152,7 +153,7 @@ export function ShopCard({
               aria-disabled={soldOut || undefined}
               aria-label={soldOut ? label : undefined}
               onClick={() => {
-                if (selectable) setSize(s);
+                if (selectable) flushSync(() => setSize(s));
               }}
             >
               {s}
@@ -163,7 +164,9 @@ export function ShopCard({
       <button
         type="button"
         className="land-atc"
+        data-atc-ready={atcReady ? "true" : "false"}
         data-state={cardState}
+        disabled={!atcReady}
         onClick={onAdd}
         aria-live="polite"
         aria-disabled={isLocked || undefined}
