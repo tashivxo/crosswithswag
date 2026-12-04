@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const BLACK = "/current?product=product-express-dispatch-black";
 
@@ -57,7 +59,8 @@ test.describe("PDP gallery frame CLS at 1440", () => {
       maxCls: Number(maxCls.toFixed(4)),
       samples: samples.map((n) => Number(n.toFixed(4))),
     };
-    const out = process.env.PDP_CLS_OUT ?? "/tmp/pdp-gallery-cls.json";
+    const out =
+      process.env.PDP_CLS_OUT ?? join(tmpdir(), "pdp-gallery-cls.json");
     writeFileSync(out, JSON.stringify(payload, null, 2));
     // eslint-disable-next-line no-console
     console.log("pdp-gallery-cls", JSON.stringify(payload));

@@ -42,7 +42,11 @@ export default defineConfig({
   projects: [
     {
       name: "iphone-13-pro-max",
-      testIgnore: "**/pdp-colourway-cold.spec.ts",
+      testIgnore: [
+        "**/pdp-colourway-cold.spec.ts",
+        "**/pdp-colourway-timing.spec.ts",
+        "**/pdp-gallery-cls.spec.ts",
+      ],
       grepInvert: /@header-desktop/,
       use: {
         ...devices["iPhone 13 Pro Max"],
