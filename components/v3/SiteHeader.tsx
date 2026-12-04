@@ -156,10 +156,7 @@ function HeaderCartTrigger({
     addBounceGenRef.current += 1;
     addBounceActiveRef.current = false;
     iconRef.current?.stopAnimation();
-    setRoll(null);
-    setSettledCount(count);
-    setAppliedRevision(acceptedAddRevision);
-  }, [reduce, count, acceptedAddRevision]);
+  }, [reduce]);
 
   useEffect(() => {
     if (!roll) return undefined;

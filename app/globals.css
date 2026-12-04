@@ -965,7 +965,7 @@ button:focus-visible {
   }
 
   .site-header__cart-count [data-cart-count-role="outgoing"] {
-    visibility: hidden;
+    display: none;
   }
 
   .site-header__cart-count [data-cart-count-role="incoming"] {
