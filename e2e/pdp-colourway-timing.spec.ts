@@ -51,7 +51,8 @@ test.describe("PDP colourway click-to-swap timing at 1440", () => {
     const firstImg: number[] = [];
 
     for (let i = 0; i < 8; i++) {
-      await page.goto(BLACK, { waitUntil: "load" });
+      await page.goto(BLACK, { waitUntil: "domcontentloaded" });
+      await expect(page).toHaveURL(new RegExp(`product=product-express-dispatch-black`));
       await expect(page.locator(".pdp-colourway-name")).toHaveText(LABEL_A);
       const swatch = page.getByRole("button", { name: LABEL_B, exact: true });
       await expect(swatch).toBeVisible();
@@ -69,7 +70,8 @@ test.describe("PDP colourway click-to-swap timing at 1440", () => {
       firstImg.push(Date.now() - t0);
     }
 
-    await page.goto(BLACK, { waitUntil: "load" });
+    await page.goto(BLACK, { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(new RegExp(`product=product-express-dispatch-black`));
     await expect(page.locator(".pdp-colourway-name")).toHaveText(LABEL_A);
 
     const measureInPage = async (from: string, to: string) => {

@@ -249,6 +249,20 @@ test.describe("header cart ticker edge cases (mobile)", () => {
     await white.locator("button.land-atc").click();
     await expect(headerCartButton(page)).toHaveAttribute("aria-label", "Cart (2)");
 
+    await expect
+      .poll(
+        async () => {
+          const visual = await readHeaderCartVisual(page);
+          const waa = await readIncomingRollWaaPI(page);
+          return visual.incoming === "2" && Math.max(waa.delayMs, waa.cssDelayMs);
+        },
+        {
+          timeout: HEADER_CART_FIRST_ROLL_ONSET_MS,
+          message: "second add should mount incoming 2 with a fresh adding-beat delay",
+        },
+      )
+      .toBeGreaterThanOrEqual(HEADER_CART_ADDING_BEAT_MS - 30);
+
     const visual = await readHeaderCartVisual(page);
     expect(visual.incoming).toBe("2");
     expectIncomingRollDelayConfigured(await readIncomingRollWaaPI(page));
