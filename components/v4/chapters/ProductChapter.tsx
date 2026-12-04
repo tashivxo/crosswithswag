@@ -6,8 +6,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { Reveal } from "@/components/v3/Reveal";
-import { AtcPhaseLabel } from "@/components/v4/cart/AtcPhaseLabel";
+import { AtcButtonContent } from "@/components/v4/cart/AtcButtonContent";
 import { productPage } from "@/lib/copy";
+import {
+  atcCheckVisible,
+  atcVisibleLabel,
+} from "@/lib/v4/cart/atc-button-feedback";
 import { ShopCard } from "@/components/v4/shop/ShopCard";
 import { useAtcPhase } from "@/lib/v4/cart/use-atc-phase";
 import { useCart } from "@/lib/v4/cart/CartProvider";
@@ -217,24 +221,29 @@ function PurchasePanel({
   const needsSize = selectedSize === null;
   const canAdd = selectedSize !== null && !soldOut;
   const busy = isLocked;
-  const atcUnavailable = needsSize || isLocked;
   const idleLabel = !selectedSize
     ? productPage.selectSize
     : soldOut
       ? productPage.soldOutIn(selectedSize)
       : productPage.addToCart;
-  // Accepted identity keeps adding→added. A different size/colourway stays
-  // locked on a neutral "adding…" so idle add-to-cart never appears and the
-  // new choice is not announced as added. Missing/sold-out idle copy stays.
+  // Accepted identity draws the check then "added". A different size/colourway
+  // stays locked on a neutral "adding…" so idle add-to-cart never appears and
+  // the new choice is not announced as added. Missing/sold-out idle copy stays.
   const showLockPhase = isLocked && canAdd;
   const lockPhaseLabel =
     phase === "adding" ? productPage.adding : productPage.added;
-  const atcLabel = feedbackActive
-    ? lockPhaseLabel
-    : showLockPhase
-      ? productPage.adding
-      : idleLabel;
+  const atcLabel = atcVisibleLabel({
+    feedbackActive,
+    phase,
+    showLockPhase,
+    idleLabel,
+    adding: productPage.adding,
+  });
+  const checkVisible = atcCheckVisible({ feedbackActive, phase });
   const liveAnnouncement = showLockPhase ? lockPhaseLabel : "";
+  // The success layer is aria-hidden and the idle layer is visibility:hidden,
+  // so the button needs an explicit name for the whole success window.
+  const successAriaLabel = checkVisible ? lockPhaseLabel : undefined;
   const onAtcClick = () => {
     if (!canAdd || isLocked) return;
     activate();
@@ -320,11 +329,16 @@ function PurchasePanel({
         className="btn btn--clay pdp-atc"
         disabled={soldOut}
         aria-busy={busy || undefined}
-        aria-disabled={atcUnavailable || undefined}
+        aria-disabled={needsSize || undefined}
+        aria-label={successAriaLabel}
         aria-describedby={needsSize ? SIZE_HINT_ID : undefined}
         onClick={onAtcClick}
       >
-        <AtcPhaseLabel text={atcLabel} align="center" />
+        <AtcButtonContent
+          success={checkVisible}
+          idleText={atcLabel}
+          addedLabel={productPage.added}
+        />
       </button>
 
       <div className="pdp-notes">
@@ -344,11 +358,16 @@ function PurchasePanel({
           className="btn btn--clay pdp-sticky__atc"
           disabled={soldOut}
           aria-busy={busy || undefined}
-          aria-disabled={atcUnavailable || undefined}
+          aria-disabled={needsSize || undefined}
+          aria-label={successAriaLabel}
           aria-describedby={needsSize ? SIZE_HINT_ID : undefined}
           onClick={onAtcClick}
         >
-          <AtcPhaseLabel text={atcLabel} align="center" />
+          <AtcButtonContent
+            success={checkVisible}
+            idleText={atcLabel}
+            addedLabel={productPage.added}
+          />
         </button>
       </div>
     </div>

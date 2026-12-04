@@ -8,8 +8,8 @@ export type AtcPhaseTiming = {
 };
 
 export const ATC_PHASE_TIMING: AtcPhaseTiming = {
-  textSwapMs: 200,
-  addingDwellMs: 80,
+  textSwapMs: 180,
+  addingDwellMs: 0,
   addedHoldMs: 900,
   needSizeHintMs: 1800,
 };

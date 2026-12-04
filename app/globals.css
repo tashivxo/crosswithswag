@@ -25,6 +25,15 @@
   --cta-fill: var(--clay);
   --cta-on-fill: var(--studio-white);
   --cta-wipe-dur: 0.7s;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --atc-press-in-dur: 160ms;
+  --atc-press-out-dur: 100ms;
+  --atc-fill-exit-dur: 200ms;
+  --atc-check-path-dur: 260ms;
+  --atc-check-size: 16px;
+  --atc-morph-in-dur: 240ms;
+  --atc-morph-out-dur: 160ms;
+  --atc-morph-stagger: 40ms;
   --line: rgba(214, 209, 196, 0.14);
   --line-strong: rgba(214, 209, 196, 0.28);
   --raise: rgba(214, 209, 196, 0.035);
@@ -3628,16 +3637,10 @@ html[data-cs-short="1"]:has(.cs) .site-header::after {
   min-height: 57px;
   margin-top: 18px;
   justify-content: center;
+  gap: 0;
   padding: 0 22px;
   border-color: var(--clay);
   color: var(--ink);
-}
-
-.btn.pdp-atc:hover,
-.pdp-sticky .btn:hover {
-  background: none;
-  color: var(--clay);
-  border-color: var(--clay);
 }
 
 .pdp-notes {
@@ -3836,6 +3839,7 @@ html[data-cs-short="1"]:has(.cs) .site-header::after {
     flex: none;
     min-width: 150px;
     justify-content: center;
+    gap: 0;
     white-space: nowrap;
   }
   .pdp-sticky[data-hidden] {
@@ -4662,6 +4666,72 @@ html:has(.page-shell[data-surface="cream"]) .cart-drawer__scrim {
 
   .tlink:active,
   .btn:active {
+    transform: none !important;
+  }
+}
+
+/* Busy ATC: keep the clay fill latched so hover-out cannot reverse the wipe. */
+.btn[aria-busy="true"]:not([aria-disabled="true"]) {
+  color: var(--cta-on-fill);
+  border-color: var(--cta-fill);
+}
+.btn[aria-busy="true"]:not([aria-disabled="true"])::before {
+  transform: scaleX(1);
+}
+.btn[aria-busy="true"]:not([aria-disabled="true"])::after {
+  opacity: 0.55;
+  transform: scale(1);
+}
+
+.pdp-atc,
+.pdp-sticky__atc {
+  transition:
+    color var(--cta-wipe-dur) var(--ease),
+    border-color var(--cta-wipe-dur) var(--ease),
+    transform var(--atc-press-out-dur) var(--ease-out);
+}
+.pdp-atc:not([aria-busy="true"]),
+.pdp-sticky__atc:not([aria-busy="true"]) {
+  transition:
+    color var(--atc-fill-exit-dur) var(--ease),
+    border-color var(--atc-fill-exit-dur) var(--ease),
+    transform var(--atc-press-out-dur) var(--ease-out);
+}
+.btn.pdp-atc:active:not(:disabled):not([aria-disabled="true"]),
+.btn.pdp-sticky__atc:active:not(:disabled):not([aria-disabled="true"]) {
+  transition-duration: var(--atc-press-in-dur);
+  transform: scale(0.97);
+}
+.pdp-atc:not([aria-busy="true"])::before,
+.pdp-sticky__atc:not([aria-busy="true"])::before {
+  transition: transform var(--atc-fill-exit-dur) var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn.pdp-atc:not([aria-busy="true"]):hover,
+  .btn.pdp-sticky__atc:not([aria-busy="true"]):hover {
+    transition:
+      color var(--cta-wipe-dur) var(--ease),
+      border-color var(--cta-wipe-dur) var(--ease),
+      transform var(--atc-press-out-dur) var(--ease-out);
+  }
+  .btn.pdp-atc:not([aria-busy="true"]):hover::before,
+  .btn.pdp-sticky__atc:not([aria-busy="true"]):hover::before {
+    transition-duration: var(--cta-wipe-dur);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn[aria-busy="true"]:not([aria-disabled="true"])::before {
+    opacity: 1;
+  }
+  .pdp-atc,
+  .pdp-sticky__atc,
+  .pdp-atc::before,
+  .pdp-sticky__atc::before {
+    transition: none !important;
+  }
+  .btn.pdp-atc:active,
+  .btn.pdp-sticky__atc:active {
     transform: none !important;
   }
 }
