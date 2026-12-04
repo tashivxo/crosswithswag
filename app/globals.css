@@ -4228,6 +4228,27 @@ html[data-cs-short="1"]:has(.cs) .site-header::after {
   gap: 12px;
 }
 
+.cm-paxi__embed {
+  position: relative;
+  width: 100%;
+}
+
+.cm-paxi__gate {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.cm-paxi__embed.is-active {
+  overscroll-behavior: contain;
+}
+
 .cm-paxi__map {
   display: block;
   width: 100%;
