@@ -46,6 +46,7 @@ export default defineConfig({
         "**/pdp-colourway-cold.spec.ts",
         "**/pdp-colourway-timing.spec.ts",
         "**/pdp-gallery-cls.spec.ts",
+        "**/shop-entry.spec.ts",
       ],
       grepInvert: /@header-desktop/,
       use: {
@@ -63,6 +64,22 @@ export default defineConfig({
       testMatch: "**/header-cart-on-add.spec.ts",
       grep: /@header-desktop/,
       use: chromiumDesktopUse,
+    },
+    {
+      name: "chromium-shop-entry",
+      testMatch: "**/shop-entry.spec.ts",
+      grepInvert: /mobile menu/,
+      use: chromiumDesktopUse,
+    },
+    {
+      name: "chromium-shop-entry-mobile",
+      testMatch: "**/shop-entry.spec.ts",
+      grep: /mobile menu/,
+      use: {
+        ...chromiumDesktopUse,
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+      },
     },
   ],
 });
