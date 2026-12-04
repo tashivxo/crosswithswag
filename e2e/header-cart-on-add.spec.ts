@@ -9,6 +9,7 @@ import {
   HEADER_CART_ROLL_MS,
   HEADER_CART_SECOND_ROLL_ONSET_MS,
   readCartIconBounce,
+  emulateReducedMotion,
   expectIncomingRollDelayConfigured,
   headerCartButton,
   incomingRollWaapiOnset,
@@ -150,7 +151,7 @@ test.describe("header cart reduced-motion toggle mid-roll", () => {
       })
       .toBe(true);
 
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    await emulateReducedMotion(page, "reduce");
 
     for (let frame = 0; frame < 12; frame += 1) {
       const visual = await readHeaderCartVisual(page);
@@ -179,11 +180,11 @@ test.describe("header cart reduced-motion toggle mid-roll", () => {
     const probeAtOnset = await readIncomingRollProbe(page);
     const startsAtSnap = probeAtOnset.animationStarts;
 
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    await emulateReducedMotion(page, "reduce");
     await page.waitForTimeout(33);
     await expectNoHeaderCountTicker(page);
 
-    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await emulateReducedMotion(page, "no-preference");
     await page.waitForTimeout(HEADER_CART_ADDING_BEAT_MS + HEADER_CART_ROLL_MS);
 
     const visual = await readHeaderCartVisual(page);

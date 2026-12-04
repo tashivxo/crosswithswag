@@ -12,6 +12,19 @@ export const HEADER_CART_FIRST_ROLL_ONSET_MS = 1_500;
 export const HEADER_CART_SECOND_ROLL_ONSET_MS =
   HEADER_CART_FIRST_ROLL_ONSET_MS + HEADER_CART_ROLL_MS + 200;
 
+const REDUCE_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+/** Playwright `emulateMedia` may skip `matchMedia` "change"; flush React subscribers. */
+export async function emulateReducedMotion(
+  page: Page,
+  reduced: "reduce" | "no-preference",
+) {
+  await page.emulateMedia({ reducedMotion: reduced });
+  await page.evaluate((query) => {
+    window.matchMedia(query).dispatchEvent(new Event("change"));
+  }, REDUCE_MOTION_QUERY);
+}
+
 /** Matches `globals.css`: mobile `.site-header__cart` vs desktop `nav.site-nav` cart link. */
 const HEADER_CART_SELECTOR =
   "button.burger.site-header__cart, nav.site-nav button.site-nav__link[aria-label^='Cart']";
@@ -52,7 +65,7 @@ export type HeaderCartVisual = {
 export async function readHeaderCartVisual(page: Page): Promise<HeaderCartVisual> {
   const count = headerCartCountBadge(page);
   return count.evaluate((el) => ({
-    text: (el.textContent ?? "").trim(),
+    text: (el.innerText ?? el.textContent ?? "").trim(),
     ticking: el.getAttribute("data-header-cart-count-ticking"),
     outgoing:
       el.querySelector('[data-cart-count-role="outgoing"]')?.textContent?.trim() ??

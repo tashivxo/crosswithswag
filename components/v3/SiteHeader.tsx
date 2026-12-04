@@ -97,10 +97,11 @@ function HeaderCartTrigger({
     getReducedMotion,
     () => false,
   );
+  const reduceMotion = getReducedMotion();
   const mayRoll =
     shouldRollHeaderCartCount(lastChangeCause) &&
     acceptedAddRevision > 0 &&
-    !reduce;
+    !reduceMotion;
 
   const [settledCount, setSettledCount] = useState(count);
   const [roll, setRoll] = useState<HeaderCartRoll | null>(null);
@@ -129,6 +130,8 @@ function HeaderCartTrigger({
   if (nextRevision !== appliedRevision) setAppliedRevision(nextRevision);
   if (nextRoll !== roll) setRoll(nextRoll);
 
+  const displayRoll = nextRoll && !reduceMotion ? nextRoll : null;
+
   const playAddBounce = useCallback(() => {
     if (prefersReducedMotion()) return;
     const gen = ++addBounceGenRef.current;
@@ -152,11 +155,17 @@ function HeaderCartTrigger({
   }, []);
 
   useLayoutEffect(() => {
-    if (!reduce) return;
+    if (!reduceMotion) return;
     addBounceGenRef.current += 1;
     addBounceActiveRef.current = false;
     iconRef.current?.stopAnimation();
-  }, [reduce]);
+    if (roll !== null) {
+      flushSync(() => {
+        setSettledCount(count);
+        setRoll(null);
+      });
+    }
+  }, [reduce, reduceMotion, roll, count]);
 
   useEffect(() => {
     if (!roll) return undefined;
@@ -204,33 +213,33 @@ function HeaderCartTrigger({
         <span
           className="site-header__cart-count"
           aria-hidden="true"
-          data-header-cart-count-ticking={nextRoll ? "true" : undefined}
+          data-header-cart-count-ticking={displayRoll ? "true" : undefined}
           style={
-            nextRoll
+            displayRoll
               ? {
-                  ["--header-cart-count-delay" as string]: `${nextRoll.delayMs}ms`,
+                  ["--header-cart-count-delay" as string]: `${displayRoll.delayMs}ms`,
                   ["--header-cart-count-dur" as string]: `${HEADER_CART_COUNT_ROLL_MS}ms`,
                 }
               : undefined
           }
         >
-          {nextRoll ? (
+          {displayRoll ? (
             <>
               <span
-                key={`out-${nextRoll.revision}`}
+                key={`out-${displayRoll.revision}`}
                 data-cart-count-role="outgoing"
               >
-                {nextRoll.from}
+                {displayRoll.from}
               </span>
               <span
-                key={`in-${nextRoll.revision}`}
+                key={`in-${displayRoll.revision}`}
                 data-cart-count-role="incoming"
               >
-                {nextRoll.to}
+                {displayRoll.to}
               </span>
             </>
           ) : (
-            nextSettled
+            reduceMotion ? count : nextSettled
           )}
         </span>
       </span>
