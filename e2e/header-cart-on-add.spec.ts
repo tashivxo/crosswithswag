@@ -162,6 +162,14 @@ test.describe("header cart reduced-motion toggle mid-roll", () => {
       .toBe(true);
 
     await emulateReducedMotion(page, "reduce");
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => resolve());
+          });
+        }),
+    );
 
     const snapped = await readHeaderCartVisual(page);
     expect(snapped.text, "immediate badge text after reduce").toBe("1");
