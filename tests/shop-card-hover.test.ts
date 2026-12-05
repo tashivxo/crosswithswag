@@ -12,7 +12,7 @@ import {
 
 const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
 const card = readFileSync(join(process.cwd(), "components/v4/shop/ShopCard.tsx"), "utf8");
-const pdp = readFileSync(join(process.cwd(), "components/v4/chapters/ProductChapter.tsx"), "utf8");
+const pdp = readFileSync(join(process.cwd(), "components/v4/pdp/ProductGallery.tsx"), "utf8");
 
 const BACK_PRINT_SLUGS = ["product-super-pulse", "product-super-rush"];
 

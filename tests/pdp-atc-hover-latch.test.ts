@@ -15,7 +15,7 @@ const keyed = readFileSync(
 
 const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
 const panel = readFileSync(
-  join(process.cwd(), "components/v4/chapters/ProductChapter.tsx"),
+  join(process.cwd(), "components/v4/pdp/PurchasePanel.tsx"),
   "utf8",
 );
 const check = readFileSync(
