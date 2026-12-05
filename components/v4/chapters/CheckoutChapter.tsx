@@ -8,18 +8,14 @@ import {
   useId,
   useRef,
   useState,
-  useSyncExternalStore,
   type ChangeEvent,
   type FormEvent,
 } from "react";
 import { flushSync } from "react-dom";
-import {
-  CartEmptyState,
-  CartLineList,
-  CartTotalsBlock,
-} from "@/components/v4/cart/CartUi";
+import { CartEmptyState } from "@/components/v4/cart/CartUi";
 import { PaxiLocator } from "@/components/v4/checkout/PaxiLocator";
-import { cartCopy, checkoutCopy, orderConfirmedCopy } from "@/lib/copy";
+import { CommerceHead } from "@/components/v4/chapters/CommerceHead";
+import { cartCopy, checkoutCopy } from "@/lib/copy";
 import { orderTotalCents } from "@/lib/v4/cart/cart-math";
 import { useCart } from "@/lib/v4/cart/CartProvider";
 import {
@@ -34,22 +30,14 @@ import {
   type CheckoutField,
   type CheckoutValues,
 } from "@/lib/v4/checkout";
-import {
-  apiBaseUrl,
-  CheckoutApiError,
-  fetchOrderConfirmation,
-  postCheckout,
-} from "@/lib/v4/checkout-api";
+import { apiBaseUrl } from "@/lib/v4/checkout-api";
 import {
   CHECKOUT_SESSION_KEY,
   STUB_ORDER_STORAGE_KEY,
   createPaymentStub,
-  parseCheckoutSession,
-  parseStubOrder,
   serialiseCheckoutSession,
   serialiseStubOrder,
 } from "@/lib/v4/order";
-import { submitPayfastForm } from "@/lib/v4/payfast";
 import { formatPrice } from "@/lib/v4/products";
 import {
   isPaxiPickup,
@@ -57,78 +45,7 @@ import {
   shippingCents,
   type ShopShipMethod,
 } from "@/lib/v4/shipping";
-
-function CommerceHead({
-  id,
-  label,
-  meta,
-  title,
-  titleRef,
-}: {
-  id: string;
-  label: string;
-  meta: string;
-  title: string;
-  titleRef?: React.Ref<HTMLHeadingElement>;
-}) {
-  return (
-    <div id={id} className="wrap cm-head" tabIndex={-1}>
-      <div className="cm-head__row">
-        <span className="lbl cm-kicker">{label}</span>
-        <span className="lbl">{meta}</span>
-      </div>
-      <h1 ref={titleRef} tabIndex={-1} className="cm-title voice">
-        {title}
-      </h1>
-    </div>
-  );
-}
-
-export function CartChapter() {
-  const router = useRouter();
-  const { lines, count, subtotalCents, removeLine, setQuantity } = useCart();
-
-  const keepShopping = () => {
-    if (window.history.length > 1) router.back();
-    else router.push("/#shop");
-  };
-
-  return (
-    <section id="cart" className="chapter cm">
-      <CommerceHead
-        id="cart-head"
-        label={cartCopy.label}
-        meta={cartCopy.count(count)}
-        title={cartCopy.title}
-      />
-
-      <div className="wrap cm-main">
-        {lines.length === 0 ? (
-          <CartEmptyState variant="page" />
-        ) : (
-          <div className="cart-page">
-            <CartLineList
-              lines={lines}
-              variant="page"
-              onRemove={removeLine}
-              onSetQuantity={setQuantity}
-            />
-            <aside className="cart-page__totals">
-              <CartTotalsBlock subtotalCents={subtotalCents} />
-              <button
-                type="button"
-                className="cart-link"
-                onClick={keepShopping}
-              >
-                {cartCopy.keepShopping}
-              </button>
-            </aside>
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
+import { submitCheckoutPayment } from "@/lib/v4/submit-checkout";
 
 function Field({
   field,
@@ -255,16 +172,15 @@ export function CheckoutChapter() {
     flushSync(() => setErrors(found));
     if (focusFirstInvalid(found, (id) => document.getElementById(id))) return;
 
-    if (!liveApi) {
-      if (payment.submit({ itemCount: count, totalCents: total })) setPending(true);
-      return;
+    if (liveApi) {
+      inFlight.current = true;
+      setPending(true);
+      setSubmitError(null);
     }
 
-    inFlight.current = true;
-    setPending(true);
-    setSubmitError(null);
-    try {
-      const result = await postCheckout({
+    const result = await submitCheckoutPayment({
+      live: liveApi,
+      request: {
         name: values.name.trim(),
         email: values.email.trim(),
         phone: values.phone.trim(),
@@ -280,26 +196,30 @@ export function CheckoutChapter() {
           size: line.size,
           qty: line.quantity,
         })),
-      });
-      try {
-        window.sessionStorage.setItem(
-          CHECKOUT_SESSION_KEY,
-          serialiseCheckoutSession({
-            ref: result.ref,
-            email: values.email.trim(),
-          }),
-        );
-      } catch {
-        // Confirmation can still read ?ref= from PayFast return_url.
-      }
-      clear();
-      submitPayfastForm(result.redirectUrl, result.vendorFields);
-    } catch (err) {
+      },
+      submitStub: () => payment.submit({ itemCount: count, totalCents: total }),
+      saveSession: (session) => {
+        try {
+          window.sessionStorage.setItem(
+            CHECKOUT_SESSION_KEY,
+            serialiseCheckoutSession(session),
+          );
+        } catch {
+          // Confirmation can still read ?ref= from PayFast return_url.
+        }
+      },
+      clearCart: clear,
+    });
+
+    if (result.status === "stub") {
+      setPending(true);
+      return;
+    }
+
+    if (result.status === "error") {
       inFlight.current = false;
       setPending(false);
-      setSubmitError(
-        err instanceof CheckoutApiError ? err.message : checkoutCopy.submitError,
-      );
+      setSubmitError(result.message);
     }
   };
 
@@ -487,126 +407,6 @@ export function CheckoutChapter() {
             </aside>
           </form>
         )}
-      </div>
-    </section>
-  );
-}
-
-function subscribeNever() {
-  return () => {};
-}
-
-function readStubOrderText() {
-  try {
-    return window.sessionStorage.getItem(STUB_ORDER_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function readCheckoutSessionText() {
-  try {
-    return window.sessionStorage.getItem(CHECKOUT_SESSION_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function readRefFromLocation() {
-  try {
-    const ref = new URLSearchParams(window.location.search).get("ref");
-    return ref && /^SWAG-[0-9A-Z]{6}$/.test(ref) ? ref : null;
-  } catch {
-    return null;
-  }
-}
-
-export function OrderConfirmedChapter() {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const stored = useSyncExternalStore(
-    subscribeNever,
-    readStubOrderText,
-    () => null,
-  );
-  const sessionText = useSyncExternalStore(
-    subscribeNever,
-    readCheckoutSessionText,
-    () => null,
-  );
-  const queryRef = useSyncExternalStore(
-    subscribeNever,
-    readRefFromLocation,
-    () => null,
-  );
-  const stub = parseStubOrder(stored);
-  const session = parseCheckoutSession(sessionText);
-  const ref = queryRef ?? session?.ref ?? stub?.ref ?? null;
-  const [status, setStatus] = useState<string | null>(null);
-
-  useEffect(() => {
-    headingRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  useEffect(() => {
-    if (!ref || !session?.email || !apiBaseUrl()) return;
-    let cancelled = false;
-    const poll = async () => {
-      try {
-        const order = await fetchOrderConfirmation(ref, session.email);
-        if (!cancelled && order) setStatus(order.status);
-      } catch {
-        // Keep the static confirmation; ITN may still be in flight.
-      }
-    };
-    void poll();
-    const id = window.setInterval(() => {
-      void poll();
-    }, 2000);
-    const stop = window.setTimeout(() => window.clearInterval(id), 30000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-      window.clearTimeout(stop);
-    };
-  }, [ref, session?.email]);
-
-  const meta =
-    status === "PAID"
-      ? orderConfirmedCopy.paid
-      : status
-        ? orderConfirmedCopy.waiting
-        : orderConfirmedCopy.state;
-
-  return (
-    <section id="order-confirmed" className="chapter cm">
-      <CommerceHead
-        id="order-confirmed-head"
-        label={orderConfirmedCopy.label}
-        meta={meta}
-        title={orderConfirmedCopy.title}
-        titleRef={headingRef}
-      />
-
-      <div className="wrap cm-main cm-confirmed">
-        {ref ? (
-          <div className="cm-order">
-            <p className="lbl">{orderConfirmedCopy.numberLabel}</p>
-            <p className="cm-order__number">{ref}</p>
-          </div>
-        ) : null}
-        <p className="body-copy voice">{orderConfirmedCopy.body}</p>
-        <p className="lbl cm-note">
-          {orderConfirmedCopy.refundsLead}{" "}
-          <Link className="cm-pay-note__link" href={orderConfirmedCopy.refundsLink.href}>
-            {orderConfirmedCopy.refundsLink.label}
-          </Link>
-          .
-        </p>
-        <div className="cta-row">
-          <Link className="btn btn--clay cm-cta cm-cta--auto" href="/#shop">
-            {orderConfirmedCopy.cta}
-          </Link>
-        </div>
       </div>
     </section>
   );
