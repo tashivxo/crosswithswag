@@ -358,7 +358,13 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
     await expect(sticky).not.toHaveAttribute("aria-disabled", "true");
     await expect(main).not.toHaveText(/add to cart/i, VISIBLE_TEXT);
     await expect(sticky).not.toHaveText(/add to cart/i, VISIBLE_TEXT);
-    await expect(live).toContainText(/added/i);
     await expect(live).not.toContainText(/dispatch white/i);
+
+    await expect
+      .poll(
+        async () => (await live.innerText()).trim(),
+        { timeout: 3_000, message: "PDP polite live region should settle on added" },
+      )
+      .toBe("added");
   });
 });
