@@ -25,9 +25,10 @@ const V4 = "/assets/v4";
 /**
  * Shop files in /assets/v4/shop (curated from Marcus's v41-products.zip, resized to 1600w).
  * Naming: product-{family}_{colourway}[ _view].jpg
- *   product-X.jpg          card (Figma front + back composite)
- *   product-X_front.jpg    Front / Full
- *   product-X_front-detail.jpg, product-X_back.jpg, product-X_back-detail.jpg
+ *   product-X.jpg          unused composite (left in public/, not on cards)
+ *   product-X_front.jpg    shop card / cart thumb (Front / Full)
+ *   product-X_front-detail.jpg  shop-card hover on fine pointers; also PDP thumbs
+ *   product-X_back.jpg, product-X_back-detail.jpg
  *
  * The zip folders are Dispatch, Orbit, Grey Department, Royal Department, Pulse, Rush.
  * Confirmed by Marcus (9 Nov 23:17 SAST): SUPER = Pulse (pink) + Rush (lime);
@@ -172,11 +173,10 @@ export const spaceMissingPhotos = [
   "KSN (39).jpg",
 ] as const;
 
-/** Manifesto: _DSC0586 and _DSC0587 reuse the archive WebPs (same originals). Figma 21:671 uses _DSC0587 for the backdrop and the frame. */
-export const manifestoPhotos: Record<"backdrop" | "frame" | "alternate", AssetSlot> = {
-  backdrop: { id: "manifesto-backdrop", original: "_DSC0587.jpg", path: `${V4}/archive/ed001-dsc0587.webp`, width: 1590, height: 2400, alt: "A woman crouching on granite boulders, one arm raised against the rock" },
-  frame: { id: "manifesto-frame", original: "_DSC0587.jpg", path: `${V4}/archive/ed001-dsc0587.webp`, width: 1590, height: 2400, alt: "A woman crouching on granite boulders in a black tee, one arm raised against the rock" },
-  alternate: { id: "manifesto-alternate", original: "_DSC0586.jpg", path: `${V4}/archive/ed001-dsc0586.webp`, width: 1590, height: 2400, alt: "A woman in a black tee crouching on granite boulders, looking out of frame" },
+/** Manifesto: backdrop stays Figma _DSC0587; square frame is _DSC0586 (user override). Both reuse archive WebPs where applicable. */
+export const manifestoPhotos: Record<"backdrop" | "frame", AssetSlot> = {
+  backdrop: { id: "manifesto-backdrop", original: "_DSC0587.jpg", path: `${V4}/archive/manifesto-backdrop-3200.avif`, width: 3200, height: 4831, alt: "A woman crouching on granite boulders, one arm raised against the rock" },
+  frame: { id: "manifesto-frame", original: "_DSC0586.jpg", path: `${V4}/archive/ed001-dsc0586.webp`, width: 1590, height: 2400, alt: "A woman in a black tee crouching on granite boulders, looking out of frame" },
 };
 
 export const notFoundAsset: AssetSlot = {

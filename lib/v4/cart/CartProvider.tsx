@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/v4/pdp-early-size-capture";
 import {
   createContext,
   useCallback,
@@ -24,8 +25,9 @@ import {
   type CartLine,
 } from "@/lib/v4/cart/cart-math";
 import type { ProductSize, StandardProduct } from "@/lib/v4/products";
+import type { HeaderCartCountCause } from "@/lib/v4/cart/header-cart-count-roll";
 
-export type { CartLine };
+export type { CartLine, HeaderCartCountCause };
 
 const ANNOUNCE_DELAY_MS = 60;
 
@@ -36,6 +38,10 @@ type CartContextValue = {
   drawerOpen: boolean;
   /** Latest polite live-region message (removals and quantity changes). */
   announcement: string;
+  /** Why the last accepted cart mutation happened; header roll keys off this, not raw count. */
+  lastChangeCause: HeaderCartCountCause;
+  /** Increments only when addLine is accepted. */
+  acceptedAddRevision: number;
   openDrawer: () => void;
   closeDrawer: () => void;
   addLine: (product: StandardProduct, size: ProductSize) => void;
@@ -51,6 +57,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const linesRef = useRef<CartLine[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  const [lastChangeCause, setLastChangeCause] =
+    useState<HeaderCartCountCause>("initial");
+  const [acceptedAddRevision, setAcceptedAddRevision] = useState(0);
 
   const announcer = useMemo(
     () =>
@@ -83,6 +92,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const addLine = useCallback(
     (product: StandardProduct, size: ProductSize) => {
       commit(addToLines(linesRef.current, product, size));
+      setLastChangeCause("add-line");
+      setAcceptedAddRevision((revision) => revision + 1);
     },
     [commit],
   );
@@ -93,6 +104,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (!line) return;
       const next = removeFromLines(linesRef.current, id);
       commit(next);
+      setLastChangeCause("remove-line");
       announcer.announce(removalMessage(line, cartCount(next)));
     },
     [announcer, commit],
@@ -107,12 +119,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return;
       }
       commit(setLineQuantity(linesRef.current, id, quantity));
+      setLastChangeCause("set-quantity");
       announcer.announce(quantityMessage(line, quantity));
     },
     [announcer, commit, removeLine],
   );
 
-  const clear = useCallback(() => commit([]), [commit]);
+  const clear = useCallback(() => {
+    commit([]);
+    setLastChangeCause("remove-line");
+  }, [commit]);
 
   const value = useMemo(
     () => ({
@@ -121,6 +137,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       subtotalCents: cartSubtotalCents(lines),
       drawerOpen,
       announcement,
+      lastChangeCause,
+      acceptedAddRevision,
       openDrawer,
       closeDrawer,
       addLine,
@@ -132,6 +150,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       lines,
       drawerOpen,
       announcement,
+      lastChangeCause,
+      acceptedAddRevision,
       openDrawer,
       closeDrawer,
       addLine,

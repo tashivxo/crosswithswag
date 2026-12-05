@@ -2,28 +2,58 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+} from "react";
+import { flushSync } from "react-dom";
 import { Reveal } from "@/components/v3/Reveal";
+import { AtcButtonContent } from "@/components/v4/cart/AtcButtonContent";
 import { productPage } from "@/lib/copy";
+import {
+  atcCheckVisible,
+  atcVisibleLabel,
+} from "@/lib/v4/cart/atc-button-feedback";
 import { ShopCard } from "@/components/v4/shop/ShopCard";
+import { atcPoliteLiveAnnouncement } from "@/lib/v4/cart/atc-polite-live";
+import { useAtcPhase } from "@/lib/v4/cart/use-atc-phase";
 import { useCart } from "@/lib/v4/cart/CartProvider";
-import { INITIAL_SIZE, pdpPath, stripSizeParam } from "@/lib/v4/pdp-url";
+import {
+  enqueuePdpSizeTap,
+  takePendingPdpSizeWhenReady,
+  takeQueuedPdpSize,
+} from "@/lib/v4/pdp-pending-size";
+import { bindPdpEarlySizeCapture } from "@/lib/v4/pdp-early-size-capture";
+import { INITIAL_SIZE, stripSizeParam } from "@/lib/v4/pdp-url";
+import {
+  applyPdpProductChange,
+  colourwayClickPlan,
+  galleryIndexForView,
+  pdpDocumentTitle,
+  scrollPdpToTop,
+  shirtKey,
+  visiblePdpSlug,
+  type PendingColourway,
+} from "@/lib/v4/pdp-switch";
 import { isStickyBarHidden } from "@/lib/v4/pdp-sticky";
 import {
   STANDARD_EDITION_TOTAL,
   colourwaySiblings,
   formatPrice,
-  galleryDesktopMain,
-  galleryDesktopThumbs,
-  galleryMobileSlides,
   isSizeSoldOut,
   productBySlug,
+  productGalleryViews,
   productMakeTable,
   productSpecRows,
   sizeButtonState,
   relatedProducts,
-  sizeAfterColourwaySwitch,
   type ProductSize,
   type StandardProduct,
 } from "@/lib/v4/products";
@@ -36,25 +66,15 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-function galleryImages(product: StandardProduct): string[] {
-  const main = galleryDesktopMain(product);
-  const all = [
-    ...(product.images.printClose ? [product.images.printClose] : []),
-    ...(main ? [main] : []),
-    ...galleryDesktopThumbs(product),
-    ...galleryMobileSlides(product),
-  ];
-  return Array.from(new Set(all));
-}
-
 function isPrint(src: string | undefined): boolean {
   return Boolean(src && src.includes("print"));
 }
 
 function ProductGallery({ product }: { product: StandardProduct }) {
-  const images = useMemo(() => galleryImages(product), [product]);
-  const [index, setIndex] = useState(0);
-  const active = images[index];
+  const views = useMemo(() => productGalleryViews(product), [product]);
+  const [viewLabel, setViewLabel] = useState(views[0]?.label ?? "");
+  const safeIndex = galleryIndexForView(views, viewLabel);
+  const active = views[safeIndex]?.src;
 
   return (
     <div className="pdp-gallery">
@@ -64,7 +84,7 @@ function ProductGallery({ product }: { product: StandardProduct }) {
         {active ? (
           <Image
             src={active}
-            alt={`${product.colourwayName} — view ${index + 1}`}
+            alt={`${product.colourwayName} — ${(views[safeIndex]?.label ?? "").toLowerCase()}`}
             fill
             sizes="(max-width: 899px) 100vw, 55vw"
             priority
@@ -73,16 +93,16 @@ function ProductGallery({ product }: { product: StandardProduct }) {
           <span className="shop-tile__fill voice">{product.colourwayName}</span>
         )}
       </div>
-      {images.length > 1 ? (
+      {views.length > 1 ? (
         <div className="pdp-gallery__thumbs">
-          {images.map((src, i) =>
-            i === index ? null : (
+          {views.map(({ src, label }, i) =>
+            i === safeIndex ? null : (
             <button
               key={src}
               type="button"
               className={`pdp-thumb${isPrint(src) ? " pdp-tile--print" : ""}`}
-              aria-label={`Show image ${i + 1} of ${images.length}`}
-              onClick={() => setIndex(i)}
+              aria-label={label}
+              onClick={() => setViewLabel(label)}
             >
               <Image src={src} alt="" fill sizes="(max-width: 899px) 50vw, 25vw" />
             </button>
@@ -184,17 +204,44 @@ function SoldOutNotify({ size }: { size: ProductSize }) {
 function PurchasePanel({
   product,
   selectedSize,
+  headingRef,
   onSelectSize,
   onSelectColourway,
+  onAtcReadyChange,
+  pendingSizeRef,
+  onApplyPendingSize,
 }: {
   product: StandardProduct;
   selectedSize: ProductSize | null;
+  headingRef: Ref<HTMLHeadingElement>;
   onSelectSize: (size: ProductSize) => void;
   onSelectColourway: (slug: string) => void;
+  onAtcReadyChange?: (ready: boolean) => void;
+  pendingSizeRef: RefObject<ProductSize | null>;
+  onApplyPendingSize: (size: ProductSize) => void;
 }) {
   const { addLine } = useCart();
+  const { phase, isLocked, feedbackActive, activate, ready: atcReady } = useAtcPhase(
+    () => {
+      if (selectedSize) addLine(product, selectedSize);
+    },
+    { productKey: product.slug, size: selectedSize },
+    { persistKey: shirtKey(product) },
+  );
   const mainAtcRef = useRef<HTMLButtonElement>(null);
   const [mainAtcInView, setMainAtcInView] = useState<boolean | null>(null);
+  useEffect(() => {
+    onAtcReadyChange?.(atcReady);
+    if (!atcReady) return;
+    const { apply, nextPending } = takePendingPdpSizeWhenReady({
+      atcReady: true,
+      pending: pendingSizeRef.current,
+    });
+    pendingSizeRef.current = nextPending;
+    if (apply) onApplyPendingSize(apply);
+    // Parent handler is stable in behaviour; only `atcReady` edges apply pending size.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional mount/ready edge
+  }, [atcReady]);
   useEffect(() => {
     const el = mainAtcRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -208,18 +255,49 @@ function PurchasePanel({
   const soldOut = selectedSize ? isSizeSoldOut(product, selectedSize) : false;
   const needsSize = selectedSize === null;
   const canAdd = selectedSize !== null && !soldOut;
-  const atcLabel = !selectedSize
+  const busy = isLocked;
+  const idleLabel = !selectedSize
     ? productPage.selectSize
     : soldOut
       ? productPage.soldOutIn(selectedSize)
       : productPage.addToCart;
+  // Accepted identity draws the check then "added". A different size/colourway
+  // stays locked on a neutral "adding…" so idle add-to-cart never appears and
+  // the new choice is not announced as added. Missing/sold-out idle copy stays.
+  const showLockPhase = isLocked && canAdd;
+  const lockPhaseLabel =
+    phase === "adding" ? productPage.adding : productPage.added;
+  const liveAnnouncement = atcPoliteLiveAnnouncement({
+    phase,
+    isLocked,
+    canAdd,
+    adding: productPage.adding,
+    added: productPage.added,
+  });
+  const atcLabel = atcVisibleLabel({
+    feedbackActive,
+    phase,
+    showLockPhase,
+    idleLabel,
+    adding: productPage.adding,
+  });
+  const checkVisible = atcCheckVisible({ feedbackActive, phase });
+  // The success layer is aria-hidden and the idle layer is visibility:hidden,
+  // so the button needs an explicit name for the whole success window.
+  const successAriaLabel = checkVisible ? lockPhaseLabel : undefined;
+  const onAtcClick = () => {
+    if (!atcReady || !canAdd || isLocked) return;
+    activate();
+  };
 
   return (
     <div className="pdp-panel">
       <span className="lbl pdp-kicker">
         {productPage.kicker(pad(product.shirtIndex), pad(STANDARD_EDITION_TOTAL))}
       </span>
-      <h1 className="pdp-title voice">{product.shirtName.toLowerCase()}</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="pdp-title voice">
+        {product.shirtName.toLowerCase()}
+      </h1>
       <p className="pdp-colourway-name voice">{product.colourwayName}</p>
       <div className="pdp-price">
         <span className="pdp-price__amount">
@@ -282,16 +360,27 @@ function PurchasePanel({
         </span>
       ) : null}
 
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </span>
+
       <button
         type="button"
         ref={mainAtcRef}
         className="btn btn--clay pdp-atc"
-        disabled={soldOut}
+        data-atc-ready={atcReady ? "true" : "false"}
+        disabled={soldOut || !atcReady}
+        aria-busy={busy || undefined}
         aria-disabled={needsSize || undefined}
+        aria-label={successAriaLabel}
         aria-describedby={needsSize ? SIZE_HINT_ID : undefined}
-        onClick={() => canAdd && selectedSize && addLine(product, selectedSize)}
+        onClick={onAtcClick}
       >
-        {atcLabel}
+        <AtcButtonContent
+          success={checkVisible}
+          idleText={atcLabel}
+          addedLabel={productPage.added}
+        />
       </button>
 
       <div className="pdp-notes">
@@ -309,12 +398,19 @@ function PurchasePanel({
         <button
           type="button"
           className="btn btn--clay pdp-sticky__atc"
-          disabled={soldOut}
+          data-atc-ready={atcReady ? "true" : "false"}
+          disabled={soldOut || !atcReady}
+          aria-busy={busy || undefined}
           aria-disabled={needsSize || undefined}
+          aria-label={successAriaLabel}
           aria-describedby={needsSize ? SIZE_HINT_ID : undefined}
-          onClick={() => canAdd && selectedSize && addLine(product, selectedSize)}
+          onClick={onAtcClick}
         >
-          {atcLabel}
+          <AtcButtonContent
+            success={checkVisible}
+            idleText={atcLabel}
+            addedLabel={productPage.added}
+          />
         </button>
       </div>
     </div>
@@ -323,40 +419,140 @@ function PurchasePanel({
 
 export function ProductChapter() {
   const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const urlSlug = params.get("product") ?? DEFAULT_SLUG;
-  const [slug, setSlug] = useState(urlSlug);
-  const [seenUrlSlug, setSeenUrlSlug] = useState(urlSlug);
-  const [selectedSize, setSelectedSize] = useState<ProductSize | null>(INITIAL_SIZE);
+  const [pending, setPending] = useState<PendingColourway | null>(null);
+  const [selectedSize, setSelectedSize] = useState<ProductSize | null>(() => {
+    const queued = takeQueuedPdpSize();
+    if (queued) return queued;
+    const win =
+      typeof window !== "undefined"
+        ? (window as Window & { __swagQueuedPdpSize?: string | null })
+        : null;
+    const fromWindow = win?.__swagQueuedPdpSize ?? null;
+    if (fromWindow && SIZES.includes(fromWindow as ProductSize)) {
+      return fromWindow as ProductSize;
+    }
+    return INITIAL_SIZE;
+  });
+  const visible = visiblePdpSlug({
+    urlSlug,
+    pending,
+    fallback: DEFAULT_SLUG,
+  });
+  if (visible.pending !== pending) {
+    setPending(visible.pending);
+  }
+  const slug = visible.slug;
+  const product = productBySlug(slug) ?? productBySlug(DEFAULT_SLUG);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const prevProductRef = useRef<StandardProduct | null>(null);
+  const sizeRef = useRef(selectedSize);
+  const atcReadyRef = useRef(false);
+  const pendingSizeRef = useRef<ProductSize | null>(null);
+  const routerOpGenRef = useRef(0);
+  useEffect(() => {
+    const genAtMount = routerOpGenRef.current;
+    return () => {
+      routerOpGenRef.current = genAtMount + 1;
+    };
+  }, []);
+  useEffect(() => {
+    sizeRef.current = selectedSize;
+  }, [selectedSize]);
+
+  useLayoutEffect(() => {
+    bindPdpEarlySizeCapture((picked) => {
+      pendingSizeRef.current = picked;
+      sizeRef.current = picked;
+      flushSync(() => setSelectedSize(picked));
+    });
+    const win =
+      typeof window !== "undefined"
+        ? (window as Window & { __swagQueuedPdpSize?: string | null })
+        : null;
+    const early = win?.__swagQueuedPdpSize ?? null;
+    if (early && SIZES.includes(early as ProductSize)) {
+      const picked = early as ProductSize;
+      pendingSizeRef.current = picked;
+      sizeRef.current = picked;
+      flushSync(() => setSelectedSize(picked));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (product) document.title = pdpDocumentTitle(product);
+  }, [product]);
 
   // Shared URLs carry the colourway only: never read a size, and drop one if a link brought it.
   useEffect(() => {
-    const { pathname, search, hash } = window.location;
-    const cleaned = stripSizeParam(search);
+    const cleaned = stripSizeParam(window.location.search);
     if (cleaned === null) return;
-    window.history.replaceState(window.history.state, "", `${pathname}${cleaned}${hash}`);
-  }, [params]);
+    const opGen = ++routerOpGenRef.current;
+    startTransition(() => {
+      if (opGen !== routerOpGenRef.current) return;
+      router.replace(`${pathname}${cleaned}${window.location.hash}`, { scroll: false });
+    });
+  }, [params, pathname, router]);
 
-  // Back/forward, shared links and shop-card links change the URL: follow it.
-  if (urlSlug !== seenUrlSlug) {
-    setSeenUrlSlug(urlSlug);
-    setSlug(urlSlug);
+  // Colourway clicks paint from pending state; the URL is still the source of
+  // truth for loads, back/forward, and Links once router.replace catches up.
+  useEffect(() => {
+    if (!product) return;
+    const prev = prevProductRef.current;
+    prevProductRef.current = product;
+    if (!prev || prev.slug === product.slug) return;
+    const change = applyPdpProductChange(prev, product, sizeRef.current);
+    setSelectedSize(change.size);
+    if (change.announceShirt) {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      scrollPdpToTop(reduced);
+      headingRef.current?.focus({ preventScroll: true });
+    }
+  }, [product]);
+
+  function handleAtcReadyChange(ready: boolean) {
+    atcReadyRef.current = ready;
   }
 
-  const product = productBySlug(slug) ?? productBySlug(DEFAULT_SLUG);
+  function applyPendingSize(size: ProductSize) {
+    sizeRef.current = size;
+    setSelectedSize(size);
+  }
 
-  // The visible shirt is local state so a colourway click never waits on a navigation.
-  // The URL is mirrored with replaceState (no history entry, no scroll jump).
+  function handleSelectSize(size: ProductSize) {
+    const { queued, nextPending } = enqueuePdpSizeTap({
+      atcReady: atcReadyRef.current,
+      pending: pendingSizeRef.current,
+      size,
+    });
+    pendingSizeRef.current = nextPending;
+    sizeRef.current = size;
+    if (queued) {
+      setSelectedSize(size);
+      return;
+    }
+    flushSync(() => setSelectedSize(size));
+  }
+
   const selectColourway = (nextSlug: string) => {
-    const next = productBySlug(nextSlug);
-    if (!next || nextSlug === slug) return;
-    setSlug(nextSlug);
-    setSelectedSize((size) => sizeAfterColourwaySwitch(next, size));
-    const { pathname, hash } = window.location;
-    window.history.replaceState(
-      window.history.state,
-      "",
-      pdpPath(pathname, nextSlug, hash),
-    );
+    const plan = colourwayClickPlan({
+      currentSlug: slug,
+      nextSlug,
+      pathname,
+      hash: window.location.hash,
+    });
+    if (!plan) return;
+    flushSync(() => {
+      setPending(plan.pending);
+    });
+    window.history.replaceState(window.history.state, "", plan.url);
+    const opGen = ++routerOpGenRef.current;
+    startTransition(() => {
+      if (opGen !== routerOpGenRef.current) return;
+      router.replace(plan.url, { scroll: false });
+    });
   };
 
   if (!product) {
@@ -385,12 +581,16 @@ export function ProductChapter() {
       </div>
 
       <section className="wrap pad-sm pdp-main">
-        <ProductGallery key={`gallery-${product.slug}`} product={product} />
+        <ProductGallery key={shirtKey(product)} product={product} />
         <PurchasePanel
           product={product}
           selectedSize={selectedSize}
-          onSelectSize={setSelectedSize}
+          headingRef={headingRef}
+          onSelectSize={handleSelectSize}
           onSelectColourway={selectColourway}
+          onAtcReadyChange={handleAtcReadyChange}
+          pendingSizeRef={pendingSizeRef}
+          onApplyPendingSize={applyPendingSize}
         />
       </section>
 
@@ -403,7 +603,7 @@ export function ProductChapter() {
         </Reveal>
         <Reveal className="land-family pdp-related">
           {related.map((item) => (
-            <ShopCard key={item.id} product={item} />
+            <ShopCard key={item.id} product={item} scroll={false} />
           ))}
         </Reveal>
       </section>

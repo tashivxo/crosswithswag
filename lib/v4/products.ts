@@ -6,12 +6,18 @@ export type ProductSize = "S" | "M" | "L" | "XL" | "2XL" | "3XL";
 
 const SHOP_ASSET = "/assets/v4/shop";
 
+export type ProductHoverView = "front-detail" | "back";
+
 export type ProductImages = {
   /** Empty string = no photo (placeholder block in UI). */
   main: string;
   thumbs: [string | null, string | null];
   mobileMain?: string;
   card: string;
+  /** Shop card hover/focus image: front-detail by default, the back for SUPER tees whose print is on the back. */
+  hover: string;
+  /** "back" gets the turn reveal and the BACK PRINT label on the shop card; "front-detail" is the plain crossfade. */
+  hoverView: ProductHoverView;
   /** Print close-up shown first on the PDP (Figma black tile). Only dispatch black has one. */
   printClose?: string;
 };
@@ -46,17 +52,31 @@ export const productFamilies: Record<
 function shopImages(
   key: string,
   opts: {
-    card?: "composite" | "front";
     thumbs?: [string | null, string | null];
+    /** Explicit hover image. Omit for the front-detail crossfade. */
+    hover?: { view: "back"; src: string };
   } = {},
 ): ProductImages {
   const base = `${SHOP_ASSET}/product-${key}`;
   const front = `${base}_front.jpg`;
+  const detail = `${base}_front-detail.jpg`;
   return {
     main: front,
-    thumbs: opts.thumbs ?? [`${base}_front-detail.jpg`, null],
-    card: opts.card === "front" ? front : `${base}.jpg`,
+    thumbs: opts.thumbs ?? [detail, null],
+    card: front,
+    hover: opts.hover?.src ?? detail,
+    hoverView: opts.hover?.view ?? "front-detail",
   };
+}
+
+/** SUPER tees carry their print on the back: hover/focus shows the back, and it is the 2nd PDP image. */
+function backPrintImages(key: string): ProductImages {
+  const base = `${SHOP_ASSET}/product-${key}`;
+  const back = `${base}_back.jpg`;
+  return shopImages(key, {
+    thumbs: [back, `${base}_front-detail.jpg`],
+    hover: { view: "back", src: back },
+  });
 }
 
 /**
@@ -118,8 +138,8 @@ export const standardProducts: StandardProduct[] = [
     colourwayName: "orbit white",
     priceCents: STANDARD_EDITION_PRICE_CENTS,
     shirtIndex: 5,
-    // DRAFT: zip folder is "White tee - Black print"; the Figma card is a front + back composite we do not have.
-    images: shopImages("halo_orbit-white", { card: "front" }),
+    // DRAFT: zip folder is "White tee - Black print"; card uses front-full until a composite exists.
+    images: shopImages("halo_orbit-white"),
   },
   {
     id: "super-rush",
@@ -130,12 +150,7 @@ export const standardProducts: StandardProduct[] = [
     colourwayName: "rush",
     priceCents: STANDARD_EDITION_PRICE_CENTS,
     shirtIndex: 6,
-    images: shopImages("super_rush", {
-      thumbs: [
-        `${SHOP_ASSET}/product-super_rush_front-detail.jpg`,
-        `${SHOP_ASSET}/product-super_rush_back.jpg`,
-      ],
-    }),
+    images: backPrintImages("super_rush"),
   },
   {
     id: "super-pulse",
@@ -146,12 +161,7 @@ export const standardProducts: StandardProduct[] = [
     colourwayName: "pulse",
     priceCents: STANDARD_EDITION_PRICE_CENTS,
     shirtIndex: 7,
-    images: shopImages("super_pulse", {
-      thumbs: [
-        `${SHOP_ASSET}/product-super_pulse_front-detail.jpg`,
-        `${SHOP_ASSET}/product-super_pulse_back.jpg`,
-      ],
-    }),
+    images: backPrintImages("super_pulse"),
   },
   {
     id: "daily-grey-department",
@@ -162,7 +172,7 @@ export const standardProducts: StandardProduct[] = [
     colourwayName: "grey department",
     priceCents: STANDARD_EDITION_PRICE_CENTS,
     shirtIndex: 8,
-    images: shopImages("daily_grey-department", { card: "front" }),
+    images: shopImages("daily_grey-department"),
   },
   {
     id: "daily-royal-department",
@@ -173,7 +183,7 @@ export const standardProducts: StandardProduct[] = [
     colourwayName: "royal department",
     priceCents: STANDARD_EDITION_PRICE_CENTS,
     shirtIndex: 9,
-    images: shopImages("daily_royal-department", { card: "front" }),
+    images: shopImages("daily_royal-department"),
   },
 ];
 
@@ -183,6 +193,51 @@ export function productBySlug(slug: string): StandardProduct | undefined {
 
 export function productById(id: string): StandardProduct | undefined {
   return standardProducts.find((p) => p.id === id);
+}
+
+/** Link name for the shop card image: the product, plus the back print where the hover shows one. */
+export function productCardLinkName(product: StandardProduct): string {
+  const name = `${product.shirtName.toLowerCase()} — ${product.colourwayName}`;
+  return productHasBackPrint(product) ? `${name}, back print` : name;
+}
+
+export function productHasBackPrint(product: StandardProduct): boolean {
+  return product.images.hoverView === "back";
+}
+
+/** Every distinct PDP gallery image in display order: print close-up (if any), front, then the thumbs. */
+export function productGalleryImages(product: StandardProduct): string[] {
+  const main = galleryDesktopMain(product);
+  const all = [
+    ...(product.images.printClose ? [product.images.printClose] : []),
+    ...(main ? [main] : []),
+    ...galleryDesktopThumbs(product),
+    ...galleryMobileSlides(product),
+  ];
+  return Array.from(new Set(all));
+}
+
+export type GalleryView = {
+  src: string;
+  /** Accessible and visible-name for the thumbnail, e.g. "Front", "Back print", "Front detail". */
+  label: string;
+};
+
+function galleryViewLabel(src: string, index: number): string {
+  const file = src.split("/").pop() ?? "";
+  if (file.includes("print")) return "Print";
+  if (file.endsWith("_front-detail.jpg")) return "Front detail";
+  if (file.endsWith("_back-detail.jpg")) return "Back detail";
+  if (file.endsWith("_back.jpg")) return "Back print";
+  if (file.endsWith("_front.jpg")) return "Front";
+  return `View ${index + 1}`;
+}
+
+export function productGalleryViews(product: StandardProduct): GalleryView[] {
+  return productGalleryImages(product).map((src, i) => ({
+    src,
+    label: galleryViewLabel(src, i),
+  }));
 }
 
 export function productCardImage(product: StandardProduct): string {
@@ -293,7 +348,8 @@ export function sizeAfterColourwaySwitch(
 export const deliveryOptions = [
   { id: "paxi-economy", label: "economy — 7 to 9 business days", priceCents: 6000 },
   { id: "paxi-speed", label: "speed — 3 to 5 business days", priceCents: 11000 },
-  { id: "paxi-door", label: "door-to-door — on request", priceCents: 12000 },
+  { id: "paxi-door", label: "door-to-door", priceCents: 12000 },
+  { id: "private-ship", label: "private ship — cape town hand-over or uber connect", priceCents: 0 },
 ] as const;
 
 export const productSpecRows = [
@@ -309,7 +365,7 @@ export const productMakeTable = [
   { label: "FABRIC", value: "100% cotton" },
   { label: "GARMENTS", value: "t-shirt — nine designs" },
   { label: "FIT", value: "adult unisex — crew neck, short sleeve" },
-  { label: "DESPATCH", value: "paxi — delivery extra (R60 / R110)" },
+  { label: "DESPATCH", value: "paxi economy R60 · speed R110 · door R120 · private ship R0" },
   { label: "EDITION STATUS", value: "always available — never closes" },
   { label: "MADE", value: "printed to order — packed by hand" },
 ] as const;
