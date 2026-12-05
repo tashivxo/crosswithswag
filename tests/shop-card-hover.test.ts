@@ -12,7 +12,7 @@ import {
 
 const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
 const card = readFileSync(join(process.cwd(), "components/v4/shop/ShopCard.tsx"), "utf8");
-const pdp = readFileSync(join(process.cwd(), "components/v4/chapters/ProductChapter.tsx"), "utf8");
+const pdp = readFileSync(join(process.cwd(), "components/v4/pdp/ProductGallery.tsx"), "utf8");
 
 const BACK_PRINT_SLUGS = ["product-super-pulse", "product-super-rush"];
 
@@ -78,8 +78,8 @@ describe("PDP gallery", () => {
 
   it("gives every other tee sensible view names (Print for the print close-up), never 'image N of M'", () => {
     expect(productGalleryViews(bySlug("product-express-dispatch-black")).map((v) => v.label)).toEqual([
-      "Print",
       "Front",
+      "Print",
       "Front detail",
     ]);
     for (const p of standardProducts) {

@@ -2,11 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ProductChapterKeyed } from "@/components/v4/chapters/ProductChapterKeyed";
 import { PdpGalleryReserve } from "@/components/v4/PdpGalleryReserve";
-import { pdpMetadataTitle } from "@/lib/v4/pdp-switch";
+import { DEFAULT_PDP_SLUG, pdpMetadataTitle } from "@/lib/v4/pdp-switch";
 import { productBySlug } from "@/lib/v4/products";
 import { chapterMetadata } from "@/lib/seo";
-
-const DEFAULT_SLUG = "product-express-dispatch-black";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +17,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { product: slug } = await searchParams;
   const product =
-    productBySlug(slug ?? DEFAULT_SLUG) ?? productBySlug(DEFAULT_SLUG);
+    productBySlug(slug ?? DEFAULT_PDP_SLUG) ?? productBySlug(DEFAULT_PDP_SLUG);
   const title = product ? pdpMetadataTitle(product) : "standard edition";
   const description = product
     ? `${product.shirtName} in ${product.colourwayName} — CROSS WITH SWAG standard edition, Cape Town.`

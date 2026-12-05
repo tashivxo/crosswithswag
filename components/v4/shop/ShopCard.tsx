@@ -10,6 +10,7 @@ import { useAtcPhase } from "@/lib/v4/cart/use-atc-phase";
 import { useCart } from "@/lib/v4/cart/CartProvider";
 import {
   formatPrice,
+  PRODUCT_SIZES,
   productCardImage,
   productCardLinkName,
   productHasBackPrint,
@@ -17,9 +18,6 @@ import {
   type ProductSize,
   type StandardProduct,
 } from "@/lib/v4/products";
-
-// DRAFT: size range S to 3XL stays draft until Marcus signs off 3XL.
-const SIZES: ProductSize[] = ["S", "M", "L", "XL", "2XL", "3XL"];
 
 export function ShopCard({
   product,
@@ -142,7 +140,7 @@ export function ShopCard({
         aria-label={`size for ${product.colourwayName}`}
         data-need={phase === "need-size" ? "true" : undefined}
       >
-        {SIZES.map((s) => {
+        {PRODUCT_SIZES.map((s) => {
           const { soldOut, selectable, label } = sizeButtonState(product, s);
           return (
             <button

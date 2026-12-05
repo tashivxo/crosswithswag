@@ -1,4 +1,4 @@
-import { OrderConfirmedChapter } from "@/components/v4/chapters/CommerceChapter";
+import { OrderConfirmedChapter } from "@/components/v4/chapters/OrderConfirmedChapter";
 import { privatePageMetadata } from "@/lib/seo";
 
 export const metadata = privatePageMetadata("Order");

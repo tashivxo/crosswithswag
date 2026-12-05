@@ -69,6 +69,20 @@ class CheckoutValidationTest {
 				.isInstanceOf(CheckoutException.class);
 	}
 
+	@Test
+	void paxiCollectRejectsNonStoreCode() {
+		var cmd = baseCommand(ShipMethod.PAXI_COLLECT).withPaxiCode("not a code!!!");
+		assertThatThrownBy(() -> checkout.checkout(cmd))
+				.isInstanceOf(CheckoutException.class)
+				.hasMessageContaining("paxi_code");
+	}
+
+	@Test
+	void paxiCollectWithStoreCodeChecksOut() {
+		var result = checkout.checkout(baseCommand(ShipMethod.PAXI_COLLECT));
+		assertThat(result.ref()).startsWith("SWAG-");
+	}
+
 	private CheckoutCommand baseCommand(ShipMethod method) {
 		return new CheckoutCommand(
 				"Marcus",

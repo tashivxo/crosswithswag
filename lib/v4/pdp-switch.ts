@@ -14,7 +14,7 @@ export function shirtKey(product: StandardProduct): string {
   return `${product.family}:${product.shirtName}`;
 }
 
-const DEFAULT_PDP_SLUG = "product-express-dispatch-black";
+export const DEFAULT_PDP_SLUG = "product-express-dispatch-black";
 
 /**
  * React `key` for `ProductChapter`. Same shirt / different colourway shares one key so

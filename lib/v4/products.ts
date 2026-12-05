@@ -1,8 +1,11 @@
 import { productPage } from "@/lib/copy";
+import { shippingCents } from "@/lib/v4/shipping";
 
 export type ProductFamily = "express" | "halo" | "super" | "daily";
 
 export type ProductSize = "S" | "M" | "L" | "XL" | "2XL" | "3XL";
+
+export const PRODUCT_SIZES = ["S", "M", "L", "XL", "2XL", "3XL"] as const satisfies readonly ProductSize[];
 
 const SHOP_ASSET = "/assets/v4/shop";
 
@@ -18,7 +21,7 @@ export type ProductImages = {
   hover: string;
   /** "back" gets the turn reveal and the BACK PRINT label on the shop card; "front-detail" is the plain crossfade. */
   hoverView: ProductHoverView;
-  /** Print close-up shown first on the PDP (Figma black tile). Only dispatch black has one. */
+  /** Print close-up shown after the front on the PDP. Only dispatch black has one. */
   printClose?: string;
 };
 
@@ -205,12 +208,12 @@ export function productHasBackPrint(product: StandardProduct): boolean {
   return product.images.hoverView === "back";
 }
 
-/** Every distinct PDP gallery image in display order: print close-up (if any), front, then the thumbs. */
+/** Every distinct PDP gallery image in display order: front first, then print close-up (if any), then the thumbs. */
 export function productGalleryImages(product: StandardProduct): string[] {
   const main = galleryDesktopMain(product);
   const all = [
-    ...(product.images.printClose ? [product.images.printClose] : []),
     ...(main ? [main] : []),
+    ...(product.images.printClose ? [product.images.printClose] : []),
     ...galleryDesktopThumbs(product),
     ...galleryMobileSlides(product),
   ];
@@ -271,20 +274,13 @@ export function relatedProducts(): StandardProduct[] {
   );
 }
 
-function resolveThumbSrc(
-  _product: StandardProduct,
-  thumb: string | null,
-): string | null {
-  return thumb || null;
-}
-
 export function galleryDesktopMain(product: StandardProduct): string | null {
   return product.images.main || null;
 }
 
 export function galleryDesktopThumbs(product: StandardProduct): string[] {
   return product.images.thumbs
-    .map((thumb) => resolveThumbSrc(product, thumb))
+    .map((thumb) => thumb || null)
     .filter((src): src is string => Boolean(src));
 }
 
@@ -294,7 +290,7 @@ export function galleryMobileSlides(product: StandardProduct): string[] {
   if (first) slides.push(first);
 
   for (const raw of product.images.thumbs) {
-    const resolved = resolveThumbSrc(product, raw);
+    const resolved = raw || null;
     if (resolved && !slides.includes(resolved)) {
       slides.push(resolved);
     }
@@ -346,10 +342,30 @@ export function sizeAfterColourwaySwitch(
 }
 
 export const deliveryOptions = [
-  { id: "paxi-economy", label: "economy — 7 to 9 business days", priceCents: 6000 },
-  { id: "paxi-speed", label: "speed — 3 to 5 business days", priceCents: 11000 },
-  { id: "paxi-door", label: "door-to-door", priceCents: 12000 },
-  { id: "private-ship", label: "private ship — cape town hand-over or uber connect", priceCents: 0 },
+  {
+    id: "paxi-economy",
+    method: "PAXI_ECONOMY",
+    label: "economy — 7 to 9 business days",
+    priceCents: shippingCents("PAXI_ECONOMY"),
+  },
+  {
+    id: "paxi-speed",
+    method: "PAXI_SPEED",
+    label: "speed — 3 to 5 business days",
+    priceCents: shippingCents("PAXI_SPEED"),
+  },
+  {
+    id: "paxi-door",
+    method: "PAXI_DOOR",
+    label: "door-to-door",
+    priceCents: shippingCents("PAXI_DOOR"),
+  },
+  {
+    id: "private-ship",
+    method: "PRIVATE_SHIP",
+    label: "private ship — cape town hand-over or uber connect",
+    priceCents: shippingCents("PRIVATE_SHIP"),
+  },
 ] as const;
 
 export const productSpecRows = [

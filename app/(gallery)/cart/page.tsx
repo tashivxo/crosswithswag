@@ -1,4 +1,4 @@
-import { CartChapter } from "@/components/v4/chapters/CommerceChapter";
+import { CartChapter } from "@/components/v4/chapters/CartChapter";
 import { privatePageMetadata } from "@/lib/seo";
 
 export const metadata = privatePageMetadata("Cart");

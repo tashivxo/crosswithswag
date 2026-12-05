@@ -4,6 +4,8 @@ import {
   type StandardProduct,
 } from "@/lib/v4/products";
 
+export const MAX_LINE_QTY = 10;
+
 export type CartLine = {
   lineId: string;
   productId: string;
@@ -28,7 +30,9 @@ export function addToLines(
   const id = lineId(product.id, size);
   if (lines.some((l) => l.lineId === id)) {
     return lines.map((l) =>
-      l.lineId === id ? { ...l, quantity: l.quantity + 1 } : l,
+      l.lineId === id
+        ? { ...l, quantity: Math.min(l.quantity + 1, MAX_LINE_QTY) }
+        : l,
     );
   }
   return [
@@ -58,7 +62,8 @@ export function setLineQuantity(
   quantity: number,
 ): CartLine[] {
   if (quantity <= 0) return removeFromLines(lines, id);
-  return lines.map((l) => (l.lineId === id ? { ...l, quantity } : l));
+  const qty = Math.min(quantity, MAX_LINE_QTY);
+  return lines.map((l) => (l.lineId === id ? { ...l, quantity: qty } : l));
 }
 
 export function cartCount(lines: CartLine[]): number {

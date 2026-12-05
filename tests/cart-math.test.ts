@@ -4,6 +4,7 @@ import {
   cartCount,
   cartSubtotalCents,
   lineId,
+  MAX_LINE_QTY,
   orderTotalCents,
   removeFromLines,
   setLineQuantity,
@@ -43,6 +44,14 @@ describe("addToLines", () => {
     addToLines(before, black, "S");
     expect(JSON.stringify(before)).toBe(frozen);
   });
+
+  it("does not exceed 10 on repeated add", () => {
+    let lines = addToLines([], black, "M");
+    for (let i = 0; i < 15; i++) {
+      lines = addToLines(lines, black, "M");
+    }
+    expect(lines[0].quantity).toBe(MAX_LINE_QTY);
+  });
 });
 
 describe("setLineQuantity", () => {
@@ -61,6 +70,11 @@ describe("setLineQuantity", () => {
 
   it("ignores an unknown line id", () => {
     expect(setLineQuantity(start, "nope", 4)).toEqual(start);
+  });
+
+  it("clamps a quantity above 10 to 10", () => {
+    const next = setLineQuantity(start, lineId(black.id, "M"), 11);
+    expect(next[0].quantity).toBe(MAX_LINE_QTY);
   });
 });
 
