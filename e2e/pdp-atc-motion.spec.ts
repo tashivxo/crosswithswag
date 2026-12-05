@@ -256,7 +256,7 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
 
     for (const sample of beatSamples) {
       expect(sample, JSON.stringify(beatSamples)).toMatchObject({
-        btn: expect.stringMatching(/select a size/i),
+        btn: expect.stringMatching(/add to cart/i),
       });
       expect(sample.live, JSON.stringify(sample)).not.toMatch(/added/i);
     }

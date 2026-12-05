@@ -5,10 +5,12 @@ import styles from "./AtcButtonContent.module.css";
 export function AtcButtonContent({
   success,
   idleText,
+  hoverText,
   addedLabel,
 }: {
   success: boolean;
   idleText: string;
+  hoverText?: string;
   addedLabel: string;
 }) {
   return (
@@ -18,7 +20,18 @@ export function AtcButtonContent({
       data-success={success ? "true" : undefined}
     >
       <span className={styles.idle} data-atc-idle-layer="">
-        <AtcPhaseLabel text={idleText} align="center" />
+        <span className={styles.idleRest} data-atc-idle-rest="">
+          <AtcPhaseLabel text={idleText} align="center" />
+        </span>
+        {hoverText ? (
+          <span
+            className={styles.idleHover}
+            data-atc-size-prompt=""
+            aria-hidden
+          >
+            {hoverText}
+          </span>
+        ) : null}
       </span>
       <span
         className={styles.success}

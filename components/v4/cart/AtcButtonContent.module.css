@@ -10,6 +10,18 @@
   white-space: nowrap;
 }
 
+.idle {
+  display: inline-grid;
+  justify-items: center;
+  align-items: center;
+}
+
+.idleRest,
+.idleHover {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
 .success {
   display: inline-flex;
   align-items: center;
