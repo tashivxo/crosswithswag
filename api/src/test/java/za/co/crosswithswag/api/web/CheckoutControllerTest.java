@@ -1,6 +1,7 @@
 package za.co.crosswithswag.api.web;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -89,5 +90,48 @@ class CheckoutControllerTest {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.message")
 						.value("shipMethod must be PAXI_COLLECT, PAXI_ECONOMY, PAXI_SPEED, PAXI_DOOR, or PRIVATE_SHIP"));
+	}
+
+	@Test
+	void qtyAboveCapReturns400WithoutFacade() throws Exception {
+		mockMvc.perform(post("/v1/checkout")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+								  "name": "Marcus",
+								  "email": "marcus@example.com",
+								  "phone": "082",
+								  "shipMethod": "PAXI_COLLECT",
+								  "paxiCode": "PEP1",
+								  "lines": [{"sku": "express-dispatch-black", "size": "M", "qty": 11}]
+								}
+								"""))
+				.andExpect(status().isBadRequest());
+		verifyNoInteractions(checkoutFacade);
+	}
+
+	@Test
+	void tooManyLinesReturns400WithoutFacade() throws Exception {
+		StringBuilder lines = new StringBuilder();
+		for (int i = 0; i < 13; i++) {
+			if (i > 0) {
+				lines.append(',');
+			}
+			lines.append("{\"sku\":\"express-dispatch-black\",\"size\":\"M\",\"qty\":1}");
+		}
+		mockMvc.perform(post("/v1/checkout")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+								  "name": "Marcus",
+								  "email": "marcus@example.com",
+								  "phone": "082",
+								  "shipMethod": "PAXI_COLLECT",
+								  "paxiCode": "PEP1",
+								  "lines": [%s]
+								}
+								""".formatted(lines)))
+				.andExpect(status().isBadRequest());
+		verifyNoInteractions(checkoutFacade);
 	}
 }

@@ -44,4 +44,17 @@ class CatalogPricingServiceTest {
 				new LineRequest("halo-orbit-pink", "L", 1));
 		assertThat(pricing.subtotalCents(lines)).isEqualTo(35_000 * 3);
 	}
+
+	@Test
+	void subtotalRejectsQtyAboveCap() {
+		var lines = java.util.List.of(new LineRequest("express-dispatch-black", "M", 11));
+		assertThatThrownBy(() -> pricing.subtotalCents(lines))
+				.isInstanceOf(CatalogException.class);
+	}
+
+	@Test
+	void lineCentsOverflowThrows() {
+		assertThatThrownBy(() -> pricing.lineCents(Integer.MAX_VALUE, 2))
+				.isInstanceOf(ArithmeticException.class);
+	}
 }
