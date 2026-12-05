@@ -1,6 +1,5 @@
 "use client";
 
-import "@/lib/v4/pdp-early-size-capture";
 import {
   createContext,
   useCallback,

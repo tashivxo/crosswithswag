@@ -3632,6 +3632,16 @@ html[data-cs-short="1"]:has(.cs) .site-header::after {
   cursor: not-allowed;
 }
 
+/* ATC phase not wired yet — SSR-disabled until data-atc-sizes-ready flips. */
+.pdp-size.is-atc-gated,
+.pdp-size.is-atc-gated:hover,
+.pdp-size:disabled:not(.is-sold-out) {
+  color: var(--stone);
+  opacity: 0.45;
+  text-decoration-color: transparent;
+  cursor: not-allowed;
+}
+
 .pdp-atc {
   width: 100%;
   min-height: 57px;

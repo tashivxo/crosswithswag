@@ -1,6 +1,5 @@
 "use client";
 
-import "@/lib/v4/pdp-early-size-capture";
 import { useSearchParams } from "next/navigation";
 import { ProductChapter } from "@/components/v4/chapters/ProductChapter";
 import { pdpChapterReactKey } from "@/lib/v4/pdp-switch";
