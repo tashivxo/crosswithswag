@@ -212,6 +212,7 @@ function PurchasePanel({
       if (selectedSize) addLine(product, selectedSize);
     },
     { productKey: product.slug, size: selectedSize },
+    { persistKey: shirtKey(product) },
   );
   const mainAtcRef = useRef<HTMLButtonElement>(null);
   const [mainAtcInView, setMainAtcInView] = useState<boolean | null>(null);

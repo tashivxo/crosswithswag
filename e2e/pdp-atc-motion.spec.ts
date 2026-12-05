@@ -347,8 +347,13 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
       exact: true,
     });
 
+    await page.clock.install();
     await main.click();
-    await expect(main).toContainText(/added/i, { ...VISIBLE_TEXT, timeout: 2_500 });
+    await page.clock.runFor(addingToAddedMs);
+    await expect(main).toContainText(/added/i, VISIBLE_TEXT);
+    await expect
+      .poll(async () => (await live.innerText()).trim())
+      .toBe("added");
 
     await whiteCw.click();
     await expect(page.locator(".pdp-colourway-name")).toHaveText("dispatch white");
