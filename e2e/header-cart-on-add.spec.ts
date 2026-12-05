@@ -162,23 +162,11 @@ test.describe("header cart reduced-motion toggle mid-roll", () => {
 
     await emulateReducedMotion(page, "reduce");
 
-    await expect
-      .poll(
-        async () => {
-          const visual = await readHeaderCartVisual(page);
-          return (
-            visual.text === "1" &&
-            visual.outgoing === null &&
-            visual.incoming === null &&
-            !isTickerActive(visual)
-          );
-        },
-        {
-          timeout: 2_000,
-          message: "header cart must snap to count 1 with no roll layers after reduce",
-        },
-      )
-      .toBe(true);
+    const snapped = await readHeaderCartVisual(page);
+    expect(snapped.text, "immediate badge text after reduce").toBe("1");
+    expect(snapped.outgoing, "immediate outgoing digit after reduce").toBeNull();
+    expect(snapped.incoming, "immediate incoming digit after reduce").toBeNull();
+    expect(isTickerActive(snapped), "immediate ticker after reduce").toBe(false);
 
     for (let frame = 0; frame < 12; frame += 1) {
       const visual = await readHeaderCartVisual(page);

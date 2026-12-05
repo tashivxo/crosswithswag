@@ -37,6 +37,7 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       ...process.env,
+      NEXT_PUBLIC_E2E: "1",
     } as Record<string, string>,
   },
   projects: [
