@@ -13,7 +13,7 @@ import {
   samplePrintEdgeColours,
   samplePrintMatColour,
   tallestGalleryAspect,
-} from "@/lib/v4/pdp-gallery-frame";
+} from "./pdp-gallery-frame";
 
 const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
 const page = readFileSync(

@@ -30,6 +30,7 @@ import { INITIAL_SIZE, stripSizeParam } from "@/lib/v4/pdp-url";
 import {
   applyPdpProductChange,
   colourwayClickPlan,
+  DEFAULT_PDP_SLUG,
   galleryIndexForView,
   pdpDocumentTitle,
   scrollPdpToTop,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/v4/pdp-switch";
 import { isStickyBarHidden } from "@/lib/v4/pdp-sticky";
 import {
+  PRODUCT_SIZES,
   STANDARD_EDITION_TOTAL,
   colourwaySiblings,
   formatPrice,
@@ -53,8 +55,6 @@ import {
   type StandardProduct,
 } from "@/lib/v4/products";
 
-const SIZES: ProductSize[] = ["S", "M", "L", "XL", "2XL", "3XL"];
-const DEFAULT_SLUG = "product-express-dispatch-black";
 const SIZE_HINT_ID = "pdp-size-hint";
 
 function pad(n: number): string {
@@ -127,7 +127,7 @@ function SizeLinks({
       aria-label="Size"
       data-atc-sizes-ready={atcReady ? "true" : "false"}
     >
-      {SIZES.map((size) => {
+      {PRODUCT_SIZES.map((size) => {
         const { soldOut, selectable, label } = sizeButtonState(product, size);
         const isSelected = selected === size;
         const atcGated = pdpSizeAtcGated(atcReady, selectable, soldOut);
@@ -418,19 +418,19 @@ export function ProductChapter() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const urlSlug = params.get("product") ?? DEFAULT_SLUG;
+  const urlSlug = params.get("product") ?? DEFAULT_PDP_SLUG;
   const [pending, setPending] = useState<PendingColourway | null>(null);
   const [selectedSize, setSelectedSize] = useState<ProductSize | null>(INITIAL_SIZE);
   const visible = visiblePdpSlug({
     urlSlug,
     pending,
-    fallback: DEFAULT_SLUG,
+    fallback: DEFAULT_PDP_SLUG,
   });
   if (visible.pending !== pending) {
     setPending(visible.pending);
   }
   const slug = visible.slug;
-  const product = productBySlug(slug) ?? productBySlug(DEFAULT_SLUG);
+  const product = productBySlug(slug) ?? productBySlug(DEFAULT_PDP_SLUG);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const prevProductRef = useRef<StandardProduct | null>(null);
   const sizeRef = useRef(selectedSize);
