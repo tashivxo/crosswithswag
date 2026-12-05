@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   startTransition,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,6 +24,10 @@ import { ShopCard } from "@/components/v4/shop/ShopCard";
 import { atcPoliteLiveAnnouncement } from "@/lib/v4/cart/atc-polite-live";
 import { useAtcPhase } from "@/lib/v4/cart/use-atc-phase";
 import { useCart } from "@/lib/v4/cart/CartProvider";
+import {
+  enqueuePdpSizeTap,
+  takePendingPdpSizeWhenReady,
+} from "@/lib/v4/pdp-pending-size";
 import { INITIAL_SIZE, stripSizeParam } from "@/lib/v4/pdp-url";
 import {
   applyPdpProductChange,
@@ -199,12 +204,14 @@ function PurchasePanel({
   headingRef,
   onSelectSize,
   onSelectColourway,
+  onAtcReadyChange,
 }: {
   product: StandardProduct;
   selectedSize: ProductSize | null;
   headingRef: Ref<HTMLHeadingElement>;
   onSelectSize: (size: ProductSize) => void;
   onSelectColourway: (slug: string) => void;
+  onAtcReadyChange?: (ready: boolean) => void;
 }) {
   const { addLine } = useCart();
   const { phase, isLocked, feedbackActive, activate, ready: atcReady } = useAtcPhase(
@@ -216,6 +223,11 @@ function PurchasePanel({
   );
   const mainAtcRef = useRef<HTMLButtonElement>(null);
   const [mainAtcInView, setMainAtcInView] = useState<boolean | null>(null);
+  useEffect(() => {
+    onAtcReadyChange?.(atcReady);
+    // Parent handler is stable in behaviour; only `atcReady` edges apply pending size.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional mount/ready edge
+  }, [atcReady]);
   useEffect(() => {
     const el = mainAtcRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -411,6 +423,8 @@ export function ProductChapter() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const prevProductRef = useRef<StandardProduct | null>(null);
   const sizeRef = useRef(selectedSize);
+  const atcReadyRef = useRef(false);
+  const pendingSizeRef = useRef<ProductSize | null>(null);
   const routerOpGenRef = useRef(0);
   useEffect(() => {
     const genAtMount = routerOpGenRef.current;
@@ -421,6 +435,21 @@ export function ProductChapter() {
   useEffect(() => {
     sizeRef.current = selectedSize;
   }, [selectedSize]);
+
+  useLayoutEffect(() => {
+    const onCapture = (event: MouseEvent) => {
+      if (atcReadyRef.current) return;
+      const raw = event.target;
+      if (!(raw instanceof HTMLButtonElement)) return;
+      if (!raw.classList.contains("pdp-size")) return;
+      if (raw.getAttribute("aria-disabled") === "true") return;
+      const label = raw.textContent?.trim() ?? "";
+      if (!SIZES.includes(label as ProductSize)) return;
+      pendingSizeRef.current = label as ProductSize;
+    };
+    document.addEventListener("click", onCapture, true);
+    return () => document.removeEventListener("click", onCapture, true);
+  }, []);
 
   useEffect(() => {
     if (product) document.title = pdpDocumentTitle(product);
@@ -453,7 +482,28 @@ export function ProductChapter() {
     }
   }, [product]);
 
+  function handleAtcReadyChange(ready: boolean) {
+    atcReadyRef.current = ready;
+    if (!ready) return;
+    const { apply, nextPending } = takePendingPdpSizeWhenReady({
+      atcReady: true,
+      pending: pendingSizeRef.current,
+    });
+    pendingSizeRef.current = nextPending;
+    if (apply) {
+      sizeRef.current = apply;
+      flushSync(() => setSelectedSize(apply));
+    }
+  }
+
   function handleSelectSize(size: ProductSize) {
+    const { queued, nextPending } = enqueuePdpSizeTap({
+      atcReady: atcReadyRef.current,
+      pending: pendingSizeRef.current,
+      size,
+    });
+    pendingSizeRef.current = nextPending;
+    if (queued) return;
     sizeRef.current = size;
     flushSync(() => setSelectedSize(size));
   }
@@ -510,6 +560,7 @@ export function ProductChapter() {
           headingRef={headingRef}
           onSelectSize={handleSelectSize}
           onSelectColourway={selectColourway}
+          onAtcReadyChange={handleAtcReadyChange}
         />
       </section>
 

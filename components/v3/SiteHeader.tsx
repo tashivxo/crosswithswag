@@ -37,6 +37,7 @@ import {
   shouldRollHeaderCartCount,
   type HeaderCartCountCause,
 } from "@/lib/v4/cart/header-cart-count-roll";
+import { headerCartCountDom } from "@/lib/v4/cart/header-cart-count-display";
 import { useCart } from "@/lib/v4/cart/CartProvider";
 
 const HEADER_CART_ICON_SIZE = 18;
@@ -92,12 +93,11 @@ function HeaderCartTrigger({
   const addBounceActiveRef = useRef(false);
   const addBounceGenRef = useRef(0);
 
-  const reduce = useSyncExternalStore(
+  const reduceMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotion,
     () => false,
   );
-  const reduceMotion = getReducedMotion();
   const mayRoll =
     shouldRollHeaderCartCount(lastChangeCause) &&
     acceptedAddRevision > 0 &&
@@ -130,7 +130,13 @@ function HeaderCartTrigger({
   if (nextRevision !== appliedRevision) setAppliedRevision(nextRevision);
   if (nextRoll !== roll) setRoll(nextRoll);
 
-  const displayRoll = nextRoll && !reduceMotion ? nextRoll : null;
+  const countDom = headerCartCountDom({
+    reduceMotion,
+    count,
+    settledCount: nextSettled,
+    roll: nextRoll,
+  });
+  const displayRoll = countDom.roll;
 
   const playAddBounce = useCallback(() => {
     if (prefersReducedMotion()) return;
@@ -159,13 +165,13 @@ function HeaderCartTrigger({
     addBounceGenRef.current += 1;
     addBounceActiveRef.current = false;
     iconRef.current?.stopAnimation();
-    if (roll !== null) {
+    if (roll !== null || settledCount !== count) {
       flushSync(() => {
         setSettledCount(count);
         setRoll(null);
       });
     }
-  }, [reduce, reduceMotion, roll, count]);
+  }, [reduceMotion, roll, count, settledCount]);
 
   useEffect(() => {
     if (!roll) return undefined;
@@ -239,7 +245,7 @@ function HeaderCartTrigger({
               </span>
             </>
           ) : (
-            reduceMotion ? count : nextSettled
+            countDom.settledDigit
           )}
         </span>
       </span>

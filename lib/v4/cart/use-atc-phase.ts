@@ -101,7 +101,6 @@ export function useAtcPhase(
     setReady(true);
     setPhase(controller.phase);
     if (lease?.accepted) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- restore accepted snapshot after remount
       setAccepted(lease.accepted);
     }
     const unsubscribe = controller.subscribe((next) => {
