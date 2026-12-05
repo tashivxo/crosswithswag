@@ -1,3 +1,5 @@
+import { PlaylistCuratorLink } from "@/components/v3/PlaylistCuratorLink";
+import { SpotifyEmbed } from "@/components/v3/SpotifyEmbed";
 import { WaitlistForm } from "@/components/v3/WaitlistForm";
 import { playlistsPage } from "@/lib/copy";
 import {
@@ -71,6 +73,26 @@ export function PlaylistsChapter() {
                   {row.display}
                 </h2>
                 <p className="fp-lead">{row.body}</p>
+                {playlist.curators.length > 0 ? (
+                  <div
+                    className="fp-curators"
+                    aria-label={`${playlist.title} curators`}
+                  >
+                    <span className="lbl">{copy.curatedBy}</span>
+                    <p className="fp-curators__handles voice">
+                      {playlist.curators.map((curator, index) => (
+                        <span key={curator.handle} className="fp-curators__pair">
+                          {index > 0 ? (
+                            <span className="fp-curators__sep" aria-hidden="true">
+                              /
+                            </span>
+                          ) : null}
+                          <PlaylistCuratorLink curator={curator} />
+                        </span>
+                      ))}
+                    </p>
+                  </div>
+                ) : null}
                 <ul className="fp-tags" aria-label={`${playlist.title} genres`}>
                   {row.tags.map((tag) => (
                     <li key={tag} className="fp-tag">
@@ -79,18 +101,10 @@ export function PlaylistsChapter() {
                   ))}
                 </ul>
                 {isPlaylistLive(playlist) ? (
-                  <div className="fp-embed" data-lenis-prevent>
-                    <iframe
-                      title={`${playlist.title} on Spotify`}
-                      src={getPlaylistEmbedUrl(playlist.spotifyId)}
-                      width="100%"
-                      height={352}
-                      loading="lazy"
-                      allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                      referrerPolicy="strict-origin-when-cross-origin"
-                      data-lenis-prevent
-                    />
-                  </div>
+                  <SpotifyEmbed
+                    title={`${playlist.title} on Spotify`}
+                    src={getPlaylistEmbedUrl(playlist.spotifyId)}
+                  />
                 ) : null}
                 {pageUrl ? (
                   <a
