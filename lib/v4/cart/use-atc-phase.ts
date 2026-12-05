@@ -104,8 +104,6 @@ export function useAtcPhase(
     const delayMs = atcReadyDelayMsFromLocation();
     let readyTimer: ReturnType<typeof setTimeout> | undefined;
     const publishReady = () => {
-      // Phase controller exists only after this layout effect; surface that to ATC chrome.
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- data-atc-ready must update after mount
       setReady(true);
     };
     if (delayMs > 0) {

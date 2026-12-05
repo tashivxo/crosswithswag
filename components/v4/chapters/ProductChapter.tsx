@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type Ref,
+  type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
 import { Reveal } from "@/components/v3/Reveal";
@@ -27,7 +28,9 @@ import { useCart } from "@/lib/v4/cart/CartProvider";
 import {
   enqueuePdpSizeTap,
   takePendingPdpSizeWhenReady,
+  takeQueuedPdpSize,
 } from "@/lib/v4/pdp-pending-size";
+import { bindPdpEarlySizeCapture } from "@/lib/v4/pdp-early-size-capture";
 import { INITIAL_SIZE, stripSizeParam } from "@/lib/v4/pdp-url";
 import {
   applyPdpProductChange,
@@ -205,6 +208,8 @@ function PurchasePanel({
   onSelectSize,
   onSelectColourway,
   onAtcReadyChange,
+  pendingSizeRef,
+  onApplyPendingSize,
 }: {
   product: StandardProduct;
   selectedSize: ProductSize | null;
@@ -212,6 +217,8 @@ function PurchasePanel({
   onSelectSize: (size: ProductSize) => void;
   onSelectColourway: (slug: string) => void;
   onAtcReadyChange?: (ready: boolean) => void;
+  pendingSizeRef: RefObject<ProductSize | null>;
+  onApplyPendingSize: (size: ProductSize) => void;
 }) {
   const { addLine } = useCart();
   const { phase, isLocked, feedbackActive, activate, ready: atcReady } = useAtcPhase(
@@ -225,6 +232,13 @@ function PurchasePanel({
   const [mainAtcInView, setMainAtcInView] = useState<boolean | null>(null);
   useEffect(() => {
     onAtcReadyChange?.(atcReady);
+    if (!atcReady) return;
+    const { apply, nextPending } = takePendingPdpSizeWhenReady({
+      atcReady: true,
+      pending: pendingSizeRef.current,
+    });
+    pendingSizeRef.current = nextPending;
+    if (apply) onApplyPendingSize(apply);
     // Parent handler is stable in behaviour; only `atcReady` edges apply pending size.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional mount/ready edge
   }, [atcReady]);
@@ -409,7 +423,19 @@ export function ProductChapter() {
   const pathname = usePathname();
   const urlSlug = params.get("product") ?? DEFAULT_SLUG;
   const [pending, setPending] = useState<PendingColourway | null>(null);
-  const [selectedSize, setSelectedSize] = useState<ProductSize | null>(INITIAL_SIZE);
+  const [selectedSize, setSelectedSize] = useState<ProductSize | null>(() => {
+    const queued = takeQueuedPdpSize();
+    if (queued) return queued;
+    const win =
+      typeof window !== "undefined"
+        ? (window as Window & { __swagQueuedPdpSize?: string | null })
+        : null;
+    const fromWindow = win?.__swagQueuedPdpSize ?? null;
+    if (fromWindow && SIZES.includes(fromWindow as ProductSize)) {
+      return fromWindow as ProductSize;
+    }
+    return INITIAL_SIZE;
+  });
   const visible = visiblePdpSlug({
     urlSlug,
     pending,
@@ -437,18 +463,22 @@ export function ProductChapter() {
   }, [selectedSize]);
 
   useLayoutEffect(() => {
-    const onCapture = (event: MouseEvent) => {
-      if (atcReadyRef.current) return;
-      const raw = event.target;
-      if (!(raw instanceof HTMLButtonElement)) return;
-      if (!raw.classList.contains("pdp-size")) return;
-      if (raw.getAttribute("aria-disabled") === "true") return;
-      const label = raw.textContent?.trim() ?? "";
-      if (!SIZES.includes(label as ProductSize)) return;
-      pendingSizeRef.current = label as ProductSize;
-    };
-    document.addEventListener("click", onCapture, true);
-    return () => document.removeEventListener("click", onCapture, true);
+    bindPdpEarlySizeCapture((picked) => {
+      pendingSizeRef.current = picked;
+      sizeRef.current = picked;
+      flushSync(() => setSelectedSize(picked));
+    });
+    const win =
+      typeof window !== "undefined"
+        ? (window as Window & { __swagQueuedPdpSize?: string | null })
+        : null;
+    const early = win?.__swagQueuedPdpSize ?? null;
+    if (early && SIZES.includes(early as ProductSize)) {
+      const picked = early as ProductSize;
+      pendingSizeRef.current = picked;
+      sizeRef.current = picked;
+      flushSync(() => setSelectedSize(picked));
+    }
   }, []);
 
   useEffect(() => {
@@ -484,16 +514,11 @@ export function ProductChapter() {
 
   function handleAtcReadyChange(ready: boolean) {
     atcReadyRef.current = ready;
-    if (!ready) return;
-    const { apply, nextPending } = takePendingPdpSizeWhenReady({
-      atcReady: true,
-      pending: pendingSizeRef.current,
-    });
-    pendingSizeRef.current = nextPending;
-    if (apply) {
-      sizeRef.current = apply;
-      setSelectedSize(apply);
-    }
+  }
+
+  function applyPendingSize(size: ProductSize) {
+    sizeRef.current = size;
+    setSelectedSize(size);
   }
 
   function handleSelectSize(size: ProductSize) {
@@ -503,8 +528,11 @@ export function ProductChapter() {
       size,
     });
     pendingSizeRef.current = nextPending;
-    if (queued) return;
     sizeRef.current = size;
+    if (queued) {
+      setSelectedSize(size);
+      return;
+    }
     flushSync(() => setSelectedSize(size));
   }
 
@@ -561,6 +589,8 @@ export function ProductChapter() {
           onSelectSize={handleSelectSize}
           onSelectColourway={selectColourway}
           onAtcReadyChange={handleAtcReadyChange}
+          pendingSizeRef={pendingSizeRef}
+          onApplyPendingSize={applyPendingSize}
         />
       </section>
 
