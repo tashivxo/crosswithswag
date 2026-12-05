@@ -20,6 +20,7 @@ import {
   atcVisibleLabel,
 } from "@/lib/v4/cart/atc-button-feedback";
 import { ShopCard } from "@/components/v4/shop/ShopCard";
+import { atcPoliteLiveAnnouncement } from "@/lib/v4/cart/atc-polite-live";
 import { useAtcPhase } from "@/lib/v4/cart/use-atc-phase";
 import { useCart } from "@/lib/v4/cart/CartProvider";
 import { INITIAL_SIZE, stripSizeParam } from "@/lib/v4/pdp-url";
@@ -239,6 +240,13 @@ function PurchasePanel({
   const showLockPhase = isLocked && canAdd;
   const lockPhaseLabel =
     phase === "adding" ? productPage.adding : productPage.added;
+  const liveAnnouncement = atcPoliteLiveAnnouncement({
+    phase,
+    isLocked,
+    canAdd,
+    adding: productPage.adding,
+    added: productPage.added,
+  });
   const atcLabel = atcVisibleLabel({
     feedbackActive,
     phase,
@@ -247,7 +255,6 @@ function PurchasePanel({
     adding: productPage.adding,
   });
   const checkVisible = atcCheckVisible({ feedbackActive, phase });
-  const liveAnnouncement = showLockPhase ? lockPhaseLabel : "";
   // The success layer is aria-hidden and the idle layer is visibility:hidden,
   // so the button needs an explicit name for the whole success window.
   const successAriaLabel = checkVisible ? lockPhaseLabel : undefined;

@@ -14,6 +14,21 @@ export function shirtKey(product: StandardProduct): string {
   return `${product.family}:${product.shirtName}`;
 }
 
+const DEFAULT_PDP_SLUG = "product-express-dispatch-black";
+
+/**
+ * React `key` for `ProductChapter`. Same shirt / different colourway shares one key so
+ * add-to-cart phase and size choice survive `router.replace` after a colourway click.
+ */
+export function pdpChapterReactKey(
+  urlSlug: string,
+  fallbackSlug: string = DEFAULT_PDP_SLUG,
+): string {
+  const product =
+    productBySlug(urlSlug) ?? productBySlug(fallbackSlug);
+  return product ? shirtKey(product) : urlSlug || fallbackSlug;
+}
+
 export function isSameShirt(a: StandardProduct, b: StandardProduct): boolean {
   return shirtKey(a) === shirtKey(b);
 }

@@ -73,6 +73,8 @@ export function useAtcPhase(
     // Phase controller exists only after this layout effect; surface that to ATC chrome.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- data-atc-ready must update after mount
     setReady(true);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- match controller before first paint
+    setPhase(controller.phase);
     const unsubscribe = controller.subscribe((next) => {
       setPhase(next);
       if (next === "idle") setAccepted(null);

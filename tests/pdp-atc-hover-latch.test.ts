@@ -8,6 +8,11 @@ import {
   atcVisibleLabel,
 } from "@/lib/v4/cart/atc-button-feedback";
 
+const keyed = readFileSync(
+  join(process.cwd(), "components/v4/chapters/ProductChapterKeyed.tsx"),
+  "utf8",
+);
+
 const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
 const panel = readFileSync(
   join(process.cwd(), "components/v4/chapters/ProductChapter.tsx"),
@@ -177,5 +182,15 @@ describe("PDP ATC hover latch and check", () => {
     expect(contentTsx).toMatch(/data-atc-success-layer/);
     expect(contentTsx).toMatch(/data-atc-idle-layer/);
     expect(check).toMatch(/data-atc-check/);
+  });
+
+  it("drives the PDP polite live region from locked phase via atcPoliteLiveAnnouncement", () => {
+    expect(panel).toMatch(/atcPoliteLiveAnnouncement\(/);
+    expect(panel).not.toMatch(/liveAnnouncement = showLockPhase \? lockPhaseLabel/);
+  });
+
+  it("keys ProductChapter by shirt so colourway URL sync does not remount ATC state", () => {
+    expect(keyed).toMatch(/pdpChapterReactKey/);
+    expect(keyed).not.toMatch(/key=\{urlSlug\}/);
   });
 });
