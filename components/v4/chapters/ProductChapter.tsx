@@ -492,7 +492,7 @@ export function ProductChapter() {
     pendingSizeRef.current = nextPending;
     if (apply) {
       sizeRef.current = apply;
-      flushSync(() => setSelectedSize(apply));
+      setSelectedSize(apply);
     }
   }
 

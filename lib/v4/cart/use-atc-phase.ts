@@ -12,6 +12,7 @@ import {
   releasePersistedAtcPhase,
   type PersistedAtcLease,
 } from "@/lib/v4/cart/atc-phase-persist";
+import { atcReadyDelayMsFromLocation } from "@/lib/v4/cart/atc-ready-delay";
 
 export type AtcPhaseIdentity = {
   productKey: string;
@@ -96,12 +97,21 @@ export function useAtcPhase(
     })();
 
     controllerRef.current = controller;
-    // Phase controller exists only after this layout effect; surface that to ATC chrome.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- data-atc-ready must update after mount
-    setReady(true);
     setPhase(controller.phase);
     if (lease?.accepted) {
       setAccepted(lease.accepted);
+    }
+    const delayMs = atcReadyDelayMsFromLocation();
+    let readyTimer: ReturnType<typeof setTimeout> | undefined;
+    const publishReady = () => {
+      // Phase controller exists only after this layout effect; surface that to ATC chrome.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- data-atc-ready must update after mount
+      setReady(true);
+    };
+    if (delayMs > 0) {
+      readyTimer = setTimeout(publishReady, delayMs);
+    } else {
+      publishReady();
     }
     const unsubscribe = controller.subscribe((next) => {
       setPhase(next);
@@ -112,6 +122,7 @@ export function useAtcPhase(
       }
     });
     return () => {
+      if (readyTimer !== undefined) clearTimeout(readyTimer);
       setReady(false);
       unsubscribe();
       if (lease) {

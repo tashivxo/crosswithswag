@@ -375,34 +375,35 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
 
   test("early size tap before ATC ready applies selection once phase mounts", async ({
     page,
-    context,
   }) => {
-    await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
+    const main = mainAtc(page);
+    const sizeM = page.locator(".pdp-size").filter({ hasText: /^M$/ });
+
+    await page.goto(`${PDP_BLACK}&delayAtc=800`, { waitUntil: "commit" });
     await waitForChrome(page);
 
-    const sizeM = page.locator(".pdp-size").filter({ hasText: /^M$/ });
-    await sizeM.waitFor({ state: "visible" });
-
-    const cdp = await context.newCDPSession(page);
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-
-    await page.evaluate(() => {
-      const buttons = document.querySelectorAll("button.pdp-size");
-      for (const node of buttons) {
-        const el = node as HTMLButtonElement;
-        if (el.textContent?.trim() === "M" && !el.disabled) {
-          el.click();
-          break;
-        }
-      }
-    });
+    await expect
+      .poll(
+        async () => {
+          if (!(await sizeM.count())) return "wait";
+          if (!(await main.count())) return "wait";
+          const ready = await main.getAttribute("data-atc-ready");
+          if (ready === "true") return "late";
+          if (ready !== "false") return "wait";
+          await sizeM.click({ force: true, noWaitAfter: true });
+          return "clicked";
+        },
+        {
+          timeout: 15_000,
+          intervals: [0, 8, 16, 24, 32],
+          message: "tap size M while data-atc-ready is still false",
+        },
+      )
+      .toBe("clicked");
 
     await waitForPdpAtcReady(page);
     await expect(sizeM).toHaveAttribute("aria-pressed", "true", { timeout: 5_000 });
-
-    const main = mainAtc(page);
     await expect(main).toHaveAttribute("data-atc-ready", "true");
     await expect(main).not.toHaveAttribute("aria-disabled", "true");
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   });
 });
