@@ -372,4 +372,37 @@ test.describe("PDP add-to-cart motion (mobile)", () => {
       )
       .toBe("added");
   });
+
+  test("early size tap before ATC ready applies selection once phase mounts", async ({
+    page,
+    context,
+  }) => {
+    await page.goto(PDP_BLACK, { waitUntil: "domcontentloaded" });
+    await waitForChrome(page);
+
+    const sizeM = page.locator(".pdp-size").filter({ hasText: /^M$/ });
+    await sizeM.waitFor({ state: "visible" });
+
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+
+    await page.evaluate(() => {
+      const buttons = document.querySelectorAll("button.pdp-size");
+      for (const node of buttons) {
+        const el = node as HTMLButtonElement;
+        if (el.textContent?.trim() === "M" && !el.disabled) {
+          el.click();
+          break;
+        }
+      }
+    });
+
+    await waitForPdpAtcReady(page);
+    await expect(sizeM).toHaveAttribute("aria-pressed", "true", { timeout: 5_000 });
+
+    const main = mainAtc(page);
+    await expect(main).toHaveAttribute("data-atc-ready", "true");
+    await expect(main).not.toHaveAttribute("aria-disabled", "true");
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  });
 });
