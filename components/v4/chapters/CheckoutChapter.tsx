@@ -197,7 +197,11 @@ export function CheckoutChapter() {
           qty: line.quantity,
         })),
       },
-      submitStub: () => payment.submit({ itemCount: count, totalCents: total }),
+      submitStub: () => {
+        const started = payment.submit({ itemCount: count, totalCents: total });
+        if (started) setPending(true);
+        return started;
+      },
       saveSession: (session) => {
         try {
           window.sessionStorage.setItem(
@@ -211,10 +215,7 @@ export function CheckoutChapter() {
       clearCart: clear,
     });
 
-    if (result.status === "stub") {
-      setPending(true);
-      return;
-    }
+    if (result.status === "stub") return;
 
     if (result.status === "error") {
       inFlight.current = false;
