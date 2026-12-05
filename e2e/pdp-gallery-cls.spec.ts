@@ -32,7 +32,7 @@ const CLS_BOOT = () => {
 test.describe("PDP gallery frame CLS at 1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("10 cold loads: report max CLS; Print→Front does not shift the frame", async ({
+  test("10 cold loads: report max CLS; Front→Print does not shift the frame", async ({
     browser,
   }) => {
     const samples: number[] = [];
@@ -83,13 +83,13 @@ test.describe("PDP gallery frame CLS at 1440", () => {
     await page.locator(".pdp-colourway-name").waitFor({ state: "visible" });
     await expect(page.locator("[data-pdp-reserve]")).toHaveCount(0);
     const frame = page.locator(".pdp-gallery__main");
-    await expect(frame).toHaveClass(/pdp-tile--print/);
+    await expect(frame).not.toHaveClass(/pdp-tile--print/);
     const before = await frameBox(page);
     await page.evaluate(() =>
       (window as Window & { __clsStart: () => void }).__clsStart(),
     );
-    await page.getByRole("button", { name: "Front", exact: true }).click();
-    await expect(frame).not.toHaveClass(/pdp-tile--print/);
+    await page.getByRole("button", { name: "Print", exact: true }).click();
+    await expect(frame).toHaveClass(/pdp-tile--print/);
     await page.waitForTimeout(300);
     const after = await frameBox(page);
     const switchCls = await page.evaluate(

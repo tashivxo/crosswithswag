@@ -116,10 +116,10 @@ describe("gallery keeps the named view across colourways", () => {
   it("keeps Front (not numeric index) when switching dispatch black → white", () => {
     const blackViews = productGalleryViews(black);
     const whiteViews = productGalleryViews(white);
-    expect(blackViews.map((v) => v.label)).toEqual(["Print", "Front", "Front detail"]);
+    expect(blackViews.map((v) => v.label)).toEqual(["Front", "Print", "Front detail"]);
     expect(whiteViews.map((v) => v.label)).toEqual(["Front", "Front detail"]);
     const frontOnBlack = blackViews.findIndex((v) => v.label === "Front");
-    expect(frontOnBlack).toBe(1);
+    expect(frontOnBlack).toBe(0);
     expect(galleryIndexForView(whiteViews, blackViews[frontOnBlack].label)).toBe(0);
     expect(whiteViews[0].label).toBe("Front");
   });
@@ -127,7 +127,7 @@ describe("gallery keeps the named view across colourways", () => {
   it("falls back to the first image when the new colourway lacks that view", () => {
     const blackViews = productGalleryViews(black);
     const whiteViews = productGalleryViews(white);
-    expect(blackViews[0].label).toBe("Print");
+    expect(blackViews.some((v) => v.label === "Print")).toBe(true);
     expect(whiteViews.some((v) => v.label === "Print")).toBe(false);
     expect(galleryIndexForView(whiteViews, "Print")).toBe(0);
   });

@@ -21,7 +21,7 @@ export type ProductImages = {
   hover: string;
   /** "back" gets the turn reveal and the BACK PRINT label on the shop card; "front-detail" is the plain crossfade. */
   hoverView: ProductHoverView;
-  /** Print close-up shown first on the PDP (Figma black tile). Only dispatch black has one. */
+  /** Print close-up shown after the front on the PDP. Only dispatch black has one. */
   printClose?: string;
 };
 
@@ -208,12 +208,12 @@ export function productHasBackPrint(product: StandardProduct): boolean {
   return product.images.hoverView === "back";
 }
 
-/** Every distinct PDP gallery image in display order: print close-up (if any), front, then the thumbs. */
+/** Every distinct PDP gallery image in display order: front first, then print close-up (if any), then the thumbs. */
 export function productGalleryImages(product: StandardProduct): string[] {
   const main = galleryDesktopMain(product);
   const all = [
-    ...(product.images.printClose ? [product.images.printClose] : []),
     ...(main ? [main] : []),
+    ...(product.images.printClose ? [product.images.printClose] : []),
     ...galleryDesktopThumbs(product),
     ...galleryMobileSlides(product),
   ];

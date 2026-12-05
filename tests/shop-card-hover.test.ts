@@ -78,8 +78,8 @@ describe("PDP gallery", () => {
 
   it("gives every other tee sensible view names (Print for the print close-up), never 'image N of M'", () => {
     expect(productGalleryViews(bySlug("product-express-dispatch-black")).map((v) => v.label)).toEqual([
-      "Print",
       "Front",
+      "Print",
       "Front detail",
     ]);
     for (const p of standardProducts) {
