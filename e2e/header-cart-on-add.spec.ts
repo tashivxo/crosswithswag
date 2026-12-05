@@ -12,6 +12,7 @@ import {
   emulateReducedMotion,
   expectIncomingRollDelayConfigured,
   headerCartButton,
+  headerCartCountBadge,
   incomingRollWaapiOnset,
   isTickerActive,
   PDP_BLACK,
@@ -167,6 +168,17 @@ test.describe("header cart reduced-motion toggle mid-roll", () => {
     expect(snapped.outgoing, "immediate outgoing digit after reduce").toBeNull();
     expect(snapped.incoming, "immediate incoming digit after reduce").toBeNull();
     expect(isTickerActive(snapped), "immediate ticker after reduce").toBe(false);
+    await expect(headerCartCountBadge(page)).toHaveText("1", { useInnerText: true });
+    await expect(
+      headerCartCountBadge(page).locator('[data-cart-count-role="outgoing"]'),
+    ).toHaveCount(0);
+    await expect(
+      headerCartCountBadge(page).locator('[data-cart-count-role="incoming"]'),
+    ).toHaveCount(0);
+    await expect(headerCartCountBadge(page)).not.toHaveAttribute(
+      "data-header-cart-count-ticking",
+      "true",
+    );
 
     for (let frame = 0; frame < 12; frame += 1) {
       const visual = await readHeaderCartVisual(page);
