@@ -194,3 +194,83 @@ describe("PDP ATC hover latch and check", () => {
     expect(keyed).not.toMatch(/key=\{urlSlug\}/);
   });
 });
+
+describe("PDP ATC rest copy and size hover prompt", () => {
+  const contentTsx = readFileSync(
+    join(process.cwd(), "components/v4/cart/AtcButtonContent.tsx"),
+    "utf8",
+  );
+  const contentCss = readFileSync(
+    join(process.cwd(), "components/v4/cart/AtcButtonContent.module.css"),
+    "utf8",
+  );
+
+  it("PurchasePanel uses atcIdleLabel and atcHoverPrompt — idle is not selectSize", () => {
+    expect(panel).toMatch(/atcIdleLabel\(/);
+    expect(panel).toMatch(/atcHoverPrompt\(/);
+    expect(panel).toMatch(/addToCart:\s*productPage\.addToCart/);
+    expect(panel).not.toMatch(
+      /idleLabel\s*=\s*needsSize\s*\?\s*productPage\.selectSize/,
+    );
+    expect(panel).not.toMatch(/idleText=\{productPage\.selectSize\}/);
+  });
+
+  it("passes hoverText to both main and sticky AtcButtonContent", () => {
+    const withHover = panel.match(/hoverText=\{hoverText\}/g) ?? [];
+    expect(withHover).toHaveLength(2);
+  });
+
+  it("renders data-atc-idle-rest and data-atc-size-prompt with aria-hidden on prompt", () => {
+    expect(contentTsx).toMatch(/data-atc-idle-rest/);
+    expect(contentTsx).toMatch(/data-atc-size-prompt/);
+    expect(contentTsx).toMatch(
+      /data-atc-size-prompt[\s\S]*?aria-hidden/,
+    );
+  });
+
+  it("stacks idle rest and hover on one grid cell via inline-grid idle", () => {
+    expect(contentCss).toMatch(/\.idle\s*\{[\s\S]*?display:\s*inline-grid/);
+    expect(contentCss).toMatch(
+      /\.idleRest,\s*\.idleHover\s*\{[\s\S]*?grid-area:\s*1\s*\/\s*1/,
+    );
+  });
+
+  it("hides data-atc-size-prompt at rest", () => {
+    expect(css).toMatch(
+      /\[data-atc-size-prompt\]\s*\{[\s\S]*?opacity:\s*0[\s\S]*?visibility:\s*hidden/,
+    );
+    expect(css).toMatch(
+      /\[data-atc-size-prompt\]\s*\{[\s\S]*?pointer-events:\s*none/,
+    );
+  });
+
+  it("reveals size prompt on hover for pdp-atc and pdp-sticky__atc when aria-disabled without busy", () => {
+    expect(css).toMatch(
+      /\.btn\.pdp-atc\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\):hover \[data-atc-idle-rest\]/,
+    );
+    expect(css).toMatch(
+      /\.btn\.pdp-sticky__atc\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\):hover \[data-atc-idle-rest\][\s\S]*?opacity:\s*0[\s\S]*?visibility:\s*hidden/,
+    );
+    expect(css).toMatch(
+      /\.btn\.pdp-atc\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\):hover \[data-atc-size-prompt\][\s\S]*?opacity:\s*1[\s\S]*?visibility:\s*visible/,
+    );
+    expect(css).toMatch(
+      /\.btn\.pdp-sticky__atc\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\):hover \[data-atc-size-prompt\]/,
+    );
+  });
+
+  it("swaps idle rest for size prompt on focus-visible (keyboard)", () => {
+    expect(css).toMatch(
+      /\.btn\.pdp-atc\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\):focus-visible \[data-atc-idle-rest\]/,
+    );
+    expect(css).toMatch(
+      /\.btn\.pdp-sticky__atc\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\):focus-visible \[data-atc-size-prompt\][\s\S]*?opacity:\s*1[\s\S]*?visibility:\s*visible/,
+    );
+  });
+
+  it("zeroes idle rest and size prompt transitions in PDP ATC reduced-motion block", () => {
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\[data-atc-idle-rest\][\s\S]*?\[data-atc-size-prompt\][\s\S]*?transition:\s*none !important/,
+    );
+  });
+});

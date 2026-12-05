@@ -19,6 +19,28 @@ export function atcCheckVisible({
   return feedbackActive && (phase === "adding" || phase === "added");
 }
 
+export function atcIdleLabel({
+  soldOut,
+  soldOutLabel,
+  addToCart,
+}: {
+  soldOut: boolean;
+  soldOutLabel: string;
+  addToCart: string;
+}): string {
+  return soldOut ? soldOutLabel : addToCart;
+}
+
+export function atcHoverPrompt({
+  needsSize,
+  selectSize,
+}: {
+  needsSize: boolean;
+  selectSize: string;
+}): string | undefined {
+  return needsSize ? selectSize : undefined;
+}
+
 export function atcVisibleLabel({
   feedbackActive,
   phase,

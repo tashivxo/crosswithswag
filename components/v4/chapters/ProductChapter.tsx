@@ -17,6 +17,8 @@ import { AtcButtonContent } from "@/components/v4/cart/AtcButtonContent";
 import { productPage } from "@/lib/copy";
 import {
   atcCheckVisible,
+  atcHoverPrompt,
+  atcIdleLabel,
   atcVisibleLabel,
 } from "@/lib/v4/cart/atc-button-feedback";
 import { ShopCard } from "@/components/v4/shop/ShopCard";
@@ -242,14 +244,20 @@ function PurchasePanel({
   const needsSize = selectedSize === null;
   const canAdd = selectedSize !== null && !soldOut;
   const busy = isLocked;
-  const idleLabel = !selectedSize
-    ? productPage.selectSize
-    : soldOut
+  const idleLabel = atcIdleLabel({
+    soldOut,
+    soldOutLabel: selectedSize
       ? productPage.soldOutIn(selectedSize)
-      : productPage.addToCart;
+      : productPage.addToCart,
+    addToCart: productPage.addToCart,
+  });
+  const hoverText = atcHoverPrompt({
+    needsSize,
+    selectSize: productPage.selectSize,
+  });
   // Accepted identity draws the check then "added". A different size/colourway
   // stays locked on a neutral "adding…" so idle add-to-cart never appears and
-  // the new choice is not announced as added. Missing/sold-out idle copy stays.
+  // the new choice is not announced as added. Sold-out idle copy stays.
   const showLockPhase = isLocked && canAdd;
   const lockPhaseLabel =
     phase === "adding" ? productPage.adding : productPage.added;
@@ -366,6 +374,7 @@ function PurchasePanel({
         <AtcButtonContent
           success={checkVisible}
           idleText={atcLabel}
+          hoverText={hoverText}
           addedLabel={productPage.added}
         />
       </button>
@@ -396,6 +405,7 @@ function PurchasePanel({
           <AtcButtonContent
             success={checkVisible}
             idleText={atcLabel}
+            hoverText={hoverText}
             addedLabel={productPage.added}
           />
         </button>

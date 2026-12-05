@@ -3793,6 +3793,36 @@ html[data-cs-short="1"]:has(.cs) .site-header::after {
   border-color: var(--clay);
 }
 
+/* Rest stays "add to cart"; hover/focus names the missing size without the clay fill. */
+[data-atc-size-prompt] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+[data-atc-idle-rest],
+[data-atc-size-prompt] {
+  transition:
+    opacity var(--atc-press-in-dur) var(--ease-out),
+    visibility 0s linear;
+}
+
+.btn.pdp-atc[aria-disabled="true"]:not([aria-busy="true"]):hover [data-atc-idle-rest],
+.btn.pdp-sticky__atc[aria-disabled="true"]:not([aria-busy="true"]):hover [data-atc-idle-rest],
+.btn.pdp-atc[aria-disabled="true"]:not([aria-busy="true"]):focus-visible [data-atc-idle-rest],
+.btn.pdp-sticky__atc[aria-disabled="true"]:not([aria-busy="true"]):focus-visible [data-atc-idle-rest] {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.btn.pdp-atc[aria-disabled="true"]:not([aria-busy="true"]):hover [data-atc-size-prompt],
+.btn.pdp-sticky__atc[aria-disabled="true"]:not([aria-busy="true"]):hover [data-atc-size-prompt],
+.btn.pdp-atc[aria-disabled="true"]:not([aria-busy="true"]):focus-visible [data-atc-size-prompt],
+.btn.pdp-sticky__atc[aria-disabled="true"]:not([aria-busy="true"]):focus-visible [data-atc-size-prompt] {
+  opacity: 1;
+  visibility: visible;
+}
+
 .pdp-sticky {
   display: none;
 }
@@ -4758,7 +4788,9 @@ html:has(.page-shell[data-surface="cream"]) .cart-drawer__scrim {
   .pdp-atc,
   .pdp-sticky__atc,
   .pdp-atc::before,
-  .pdp-sticky__atc::before {
+  .pdp-sticky__atc::before,
+  [data-atc-idle-rest],
+  [data-atc-size-prompt] {
     transition: none !important;
   }
   .btn.pdp-atc:active,
