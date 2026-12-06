@@ -98,6 +98,8 @@ public class PayfastItnService {
 	}
 
 	private void schedulePaidMails(Order order) {
+		// Stay on the ITN request thread (after-commit, before the HTTP response).
+		// Do not defer past the response: a restart in that gap would drop the email.
 		if (TransactionSynchronizationManager.isSynchronizationActive()) {
 			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 				@Override

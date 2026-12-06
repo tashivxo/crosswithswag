@@ -18,7 +18,7 @@ import za.co.crosswithswag.api.application.mail.MailPort;
 public class ResendMailPort implements MailPort {
 
 	private static final Logger log = LoggerFactory.getLogger(ResendMailPort.class);
-	static final Duration DEFAULT_RETRY_BACKOFF = Duration.ofMillis(150);
+	static final Duration DEFAULT_RETRY_BACKOFF = ResendMailTimeouts.RETRY_BACKOFF;
 
 	private final RestClient client;
 	private final String from;

@@ -28,6 +28,7 @@ import za.co.crosswithswag.api.domain.catalog.Catalog;
 import za.co.crosswithswag.api.domain.catalog.CatalogPricingService;
 import za.co.crosswithswag.api.infrastructure.catalog.JsonCatalogRepository;
 import za.co.crosswithswag.api.infrastructure.mail.ResendMailPort;
+import za.co.crosswithswag.api.infrastructure.mail.ResendMailTimeouts;
 import za.co.crosswithswag.api.infrastructure.payfast.PayfastPaymentProvider;
 import za.co.crosswithswag.api.infrastructure.payfast.PayfastSignature;
 
@@ -124,9 +125,10 @@ public class ShopConfiguration {
 			log.warn("order mail disabled: RESEND_API_KEY empty");
 			return new RecordingMailPort();
 		}
-		HttpClient resendHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+		HttpClient resendHttp =
+				HttpClient.newBuilder().connectTimeout(ResendMailTimeouts.CONNECT).build();
 		JdkClientHttpRequestFactory resendRequestFactory = new JdkClientHttpRequestFactory(resendHttp);
-		resendRequestFactory.setReadTimeout(Duration.ofSeconds(8));
+		resendRequestFactory.setReadTimeout(ResendMailTimeouts.READ);
 		RestClient resendClient = RestClient.builder()
 				.requestFactory(resendRequestFactory)
 				.baseUrl("https://api.resend.com")
