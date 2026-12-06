@@ -6377,6 +6377,14 @@ html:has(.mf) body {
   color: #8c5e4a;
 }
 
+.sg-popup__mark-slot,
+.sg-popup__label--mobile,
+.sg-popup__close-label--mobile,
+.sg-popup__chart-label--mobile,
+.sg-popup__col--mobile {
+  display: none;
+}
+
 .sg-popup__section {
   color: #575d61;
 }
@@ -6462,6 +6470,10 @@ html:has(.mf) body {
   font-size: 17px;
   font-weight: 400;
   color: #2d2d2d;
+}
+
+.sg-popup__table tbody th.sg-popup__size--accent {
+  color: #8c5e4a;
 }
 
 .sg-popup__table td {
@@ -6691,15 +6703,136 @@ html:has(.mf) body {
 }
 
 @media (max-width: 720px) {
+  /* Figma 619:493 — full-bleed cream sheet, not a padded 720 card. */
   .sg-popup {
-    padding:
-      calc(var(--fp-hdr, 79px) + 8px)
-      var(--fp-pad-x, clamp(18px, 3.9vw, 56px))
-      12px;
+    z-index: 160;
+    display: block;
+    padding: 0;
+    background: #f5f3e7;
+  }
+
+  .sg-popup__scrim {
+    display: none;
   }
 
   .sg-popup__panel {
-    padding: 28px 20px 32px;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: 100%;
+    border: 0;
+    padding: 0;
+  }
+
+  .sg-popup__head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: 64px;
+    flex: 0 0 64px;
+    padding: 0 20px;
+    background: #f5f3e7;
+    border-bottom: 1px solid #575d61;
+  }
+
+  .sg-popup__mark-slot {
+    display: block;
+    width: 72px;
+    height: 26px;
+    overflow: hidden;
+    flex: 0 0 auto;
+    color: #0a0a0a;
+  }
+
+  .sg-popup__logo.wordmark {
+    color: #0a0a0a;
+    background: #0a0a0a;
+    width: 131.35%;
+    margin-left: -15.61%;
+    margin-top: -31.94%;
+    aspect-ratio: 909 / 697;
+    mask-size: 100% 100%;
+    -webkit-mask-size: 100% 100%;
+  }
+
+  .sg-popup__label--desktop,
+  .sg-popup__close-label--desktop,
+  .sg-popup__chart-label--desktop,
+  .sg-popup__col--desktop {
+    display: none;
+  }
+
+  .sg-popup__label--mobile,
+  .sg-popup__close-label--mobile,
+  .sg-popup__chart-label--mobile,
+  .sg-popup__col--mobile {
+    display: inline;
+  }
+
+  .sg-popup__label--mobile {
+    display: block;
+  }
+
+  .sg-popup__close {
+    color: #2d2d2d;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .sg-popup__body {
+    padding: 32px 20px 48px;
+  }
+
+  .sg-popup__display {
+    margin-top: 20px;
+    font-size: 52px;
+    line-height: 0.92;
+    letter-spacing: -0.03em;
+  }
+
+  .sg-popup__lede {
+    margin-top: 16px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .sg-popup__chart {
+    margin-top: 36px;
+  }
+
+  .sg-popup__table {
+    table-layout: fixed;
+  }
+
+  .sg-popup__table th:nth-child(1) {
+    width: 17%;
+  }
+
+  .sg-popup__table td {
+    white-space: normal;
+  }
+
+  .sg-popup__cm,
+  .sg-popup__in {
+    display: block;
+  }
+
+  .sg-popup__cm {
+    color: #0a0a0a;
+  }
+
+  .sg-popup__in {
+    margin-top: 2px;
+    margin-left: 0;
+    font-size: 12px;
+    line-height: 15px;
+  }
+
+  .sg-popup__note {
+    font-size: 12px;
+    line-height: 18px;
   }
 
   .sg-popup__measure-row {
@@ -6707,14 +6840,29 @@ html:has(.mf) body {
     gap: 24px;
   }
 
+  .sg-popup__diagram {
+    width: min(100%, 280px);
+    aspect-ratio: 280 / 250;
+    margin-inline: auto;
+  }
+
   .sg-popup__fit-row {
-    grid-template-columns: 1fr;
-    gap: 8px;
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .sg-popup__actions {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 12px;
   }
 
   .sg-popup__btn {
-    flex: 1 1 160px;
-    min-height: 44px;
+    flex: none;
+    width: 100%;
+    min-height: 49px;
+    padding: 18px 20px;
   }
 }
 

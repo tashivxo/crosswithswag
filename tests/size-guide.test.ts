@@ -123,6 +123,10 @@ describe("productPage.sizeGuidePopup", () => {
     expect(popup.close).toBe("[ CLOSE ]");
   });
 
+  it("closeMobile is CLOSE with a cross (Figma 619:493)", () => {
+    expect(popup.closeMobile).toBe("CLOSE ✕");
+  });
+
   it("headline is FIND YOUR newline FIT.", () => {
     expect(popup.headline).toBe("FIND YOUR\nFIT.");
   });
@@ -139,6 +143,10 @@ describe("productPage.sizeGuidePopup", () => {
     );
   });
 
+  it("chartLabelMobile drops GARMENT (Figma 619:493)", () => {
+    expect(popup.chartLabelMobile).toBe("[ 01 — MEASUREMENTS · CM + IN ]");
+  });
+
   it("columns list size and measurement headers", () => {
     expect(popup.columns).toEqual([
       "SIZE",
@@ -146,6 +154,10 @@ describe("productPage.sizeGuidePopup", () => {
       "BODY LENGTH",
       "SLEEVE",
     ]);
+  });
+
+  it("columnsMobile uses the short headers (Figma 619:493)", () => {
+    expect(popup.columnsMobile).toEqual(["SIZE", "CHEST", "LENGTH", "SLEEVE"]);
   });
 
   it("tableNote explains flat measurements and sizing between sizes", () => {

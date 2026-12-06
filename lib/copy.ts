@@ -171,11 +171,14 @@ export const productPage = {
   sizeGuidePopup: {
     label: "[ SIZE GUIDE ]",
     close: "[ CLOSE ]",
+    closeMobile: "CLOSE ✕",
     headline: "FIND YOUR\nFIT.",
     intro:
       "standard edition tee — 220gsm combed cotton, regular unisex cut. sizes s to 3xl.",
     chartLabel: "[ 01 — GARMENT MEASUREMENTS · CM + IN ]",
+    chartLabelMobile: "[ 01 — MEASUREMENTS · CM + IN ]",
     columns: ["SIZE", "HALF-CHEST", "BODY LENGTH", "SLEEVE"],
+    columnsMobile: ["SIZE", "CHEST", "LENGTH", "SLEEVE"],
     tableNote:
       "flat garment measurements, seam to seam. allow ±1.5 cm across production batches. between two sizes? take the larger for a relaxed drape.",
     measureLabel: "[ 02 — HOW TO MEASURE ]",

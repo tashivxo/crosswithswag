@@ -132,3 +132,52 @@ describe("globals.css .sg-popup", () => {
     expect(regionAfter(".sg-popup")).toContain("0.62");
   });
 });
+
+describe("SizeGuidePopup mobile sheet (Figma 619:493)", () => {
+  it("mounts a popup-only Wordmark", () => {
+    expect(popup()).toContain("Wordmark");
+  });
+
+  it("uses the mobile close label CLOSE ✕", () => {
+    const src = popup();
+    expect(src.includes("CLOSE ✕") || src.includes("closeMobile")).toBe(true);
+  });
+
+  it("renders short mobile column headers", () => {
+    const src = popup();
+    expect(src.includes("columnsMobile") || src.includes(">CHEST<")).toBe(true);
+    expect(src.includes("columnsMobile") || src.includes(">LENGTH<")).toBe(true);
+  });
+
+  it("marks size M with sg-popup__size--accent", () => {
+    expect(popup()).toContain("sg-popup__size--accent");
+  });
+});
+
+describe("globals.css mobile size-guide sheet", () => {
+  function mobileSheet(): string {
+    const start = css.indexOf("@media (max-width: 720px)");
+    if (start === -1) return "";
+    const end = css.indexOf("@media", start + 10);
+    return css.slice(start, end === -1 ? start + 4000 : end);
+  }
+
+  it("gives the mobile chrome a 64px bar", () => {
+    expect(mobileSheet()).toContain("64px");
+  });
+
+  it("stacks the actions", () => {
+    expect(mobileSheet()).toMatch(/flex-direction:\s*column/);
+  });
+
+  it("keeps fit rows at a 104px key column", () => {
+    expect(mobileSheet()).toContain("104px");
+  });
+
+  it("raises the sheet above the site header", () => {
+    const sheet = mobileSheet();
+    const match = sheet.match(/z-index:\s*(\d+)/);
+    expect(match).not.toBeNull();
+    expect(Number(match?.[1])).toBeGreaterThan(120);
+  });
+});
