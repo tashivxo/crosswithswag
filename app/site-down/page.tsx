@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { FallbackPage } from "@/components/fallback/FallbackPage";
 import { siteDownFallbackEnabled } from "@/lib/fallback";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "swag. — the site is down. the store isn't.",
   description:
