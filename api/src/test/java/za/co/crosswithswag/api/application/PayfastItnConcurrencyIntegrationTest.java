@@ -28,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import za.co.crosswithswag.api.application.mail.MailPort;
 import za.co.crosswithswag.api.application.mail.PaidOrderMailer;
 import za.co.crosswithswag.api.application.mail.RecordingMailPort;
 import za.co.crosswithswag.api.application.order.OrderRepository;
@@ -134,6 +135,9 @@ class PayfastItnConcurrencyIntegrationTest {
 		});
 		assertThat(paidVerdicts.get()).isEqualTo(2);
 		assertThat(mail.sent()).hasSize(2);
+		assertThat(mail.sent())
+				.extracting(MailPort.MailMessage::to)
+				.containsExactly("buyer@example.com", "orders@crosswithswag.co.za");
 	}
 
 	private void saveCreatedOrder(String ref) {
