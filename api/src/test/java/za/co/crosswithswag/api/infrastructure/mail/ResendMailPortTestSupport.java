@@ -3,6 +3,7 @@ package za.co.crosswithswag.api.infrastructure.mail;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -25,7 +26,7 @@ public final class ResendMailPortTestSupport {
 				.baseUrl("https://api.resend.com")
 				.defaultHeader("Authorization", "Bearer re_test_secret_key")
 				.build();
-		return new ResendMailPort(client, "SWAG <orders@crosswithswag.co.za>");
+		return new ResendMailPort(client, "SWAG <orders@crosswithswag.co.za>", Duration.ZERO, millis -> {});
 	}
 
 	public static final class ScriptedFactory implements ClientHttpRequestFactory {

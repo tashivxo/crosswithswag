@@ -56,7 +56,7 @@ class OrderMailActuatorTest {
 		mockMvc.perform(get("/actuator/health/orderMail"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("UP"))
-				.andExpect(jsonPath("$.details.resendConfigured").value(false))
+				.andExpect(jsonPath("$.components.orderMail.details.resendConfigured").value(false))
 				.andExpect(content().string(not(containsString("RESEND"))));
 	}
 }
