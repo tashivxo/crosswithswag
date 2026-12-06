@@ -24,7 +24,7 @@ public class Order {
 	private final String currency;
 	private String payfastPaymentId;
 	private String payfastItnPayload;
-	private Instant mailSentAt;
+	private Instant mailAttemptedAt;
 	private final List<OrderLine> lines;
 	private final Instant createdAt;
 	private Instant updatedAt;
@@ -148,18 +148,18 @@ public class Order {
 		return payfastItnPayload;
 	}
 
-	public Instant mailSentAt() {
-		return mailSentAt;
+	public Instant mailAttemptedAt() {
+		return mailAttemptedAt;
 	}
 
 	public void markMailAttempted(Instant now) {
-		if (mailSentAt == null) {
-			mailSentAt = now;
+		if (mailAttemptedAt == null) {
+			mailAttemptedAt = now;
 		}
 	}
 
-	public void restoreMailSentAt(Instant mailSentAt) {
-		this.mailSentAt = mailSentAt;
+	public void restoreMailAttemptedAt(Instant mailAttemptedAt) {
+		this.mailAttemptedAt = mailAttemptedAt;
 	}
 
 	public void markPaid(String paymentId, String itnPayload, Instant now) {
