@@ -55,7 +55,7 @@ class PayfastItnPaidMailIdempotencyTest {
 
 		assertThat(itnService.handle(params)).isEqualTo(PaymentProvider.ItnVerdict.PAID);
 		assertThat(mail.sent()).hasSize(2);
-		assertThat(repository.findByRef(order.ref()).orElseThrow().mailSentAt()).isNotNull();
+		assertThat(repository.findByRef(order.ref()).orElseThrow().mailAttemptedAt()).isNotNull();
 	}
 
 	@Test
@@ -131,7 +131,7 @@ class PayfastItnPaidMailIdempotencyTest {
 				.extracting(MailPort.MailMessage::to)
 				.containsExactly("buyer@example.com", "orders@crosswithswag.co.za");
 		assertThat(repository.findByRef(order.ref()).orElseThrow().status()).isEqualTo(OrderStatus.PAID);
-		assertThat(repository.findByRef(order.ref()).orElseThrow().mailSentAt()).isNotNull();
+		assertThat(repository.findByRef(order.ref()).orElseThrow().mailAttemptedAt()).isNotNull();
 	}
 
 	private static PayfastItnService service(InMemoryOrderRepository repository, MailPort mail) {
