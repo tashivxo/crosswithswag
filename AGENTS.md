@@ -4,18 +4,17 @@
 
 This repo contains the production V3.1 site for `swag.`, a type-led digital gallery for Marcus. It is a quiet gallery for `Wearable Editions`, not an ecommerce store.
 
-Before making changes, read `AGENT_CONTEXT.md`. It is the highest-priority project context file.
+`AGENT_CONTEXT.md` is gitignored and is not in the tree. Do not recreate or commit it.
 
 ## Source Of Truth
 
 Use this order when files conflict:
 
-1. `AGENT_CONTEXT.md`
-2. `cursor.md/design.md`
-3. `cursor.md/brand-copy.md`
-4. `cursor.md/marcus-signoff-checklist.md`
-5. `cursor.md/marcus-review-packet.md`
-6. `cursor.md/swag_website_v1_prd.md`
+1. `cursor.md/design.md`
+2. `cursor.md/brand-copy.md`
+3. `cursor.md/marcus-signoff-checklist.md`
+4. `cursor.md/marcus-review-packet.md`
+5. `cursor.md/swag_website_v1_prd.md`
 
 The PRD is older background. Newer docs win.
 
@@ -100,11 +99,10 @@ After UI edits, use a browser preview or Playwright-style visual check where pos
 
 ## Deployment
 
-Production is V3 on `main`. Frozen V2 preview is `v2-production-freeze`. Current URLs are documented in `AGENT_CONTEXT.md` and `cursor.md/marcus-review-packet.md`. Anonymous access may be blocked by Vercel protection; do not treat the login screen as an app build failure without checking Vercel.
+Production is V3 on `main`. Frozen V2 preview is `v2-production-freeze`. Current URLs are documented in `cursor.md/marcus-review-packet.md`. Anonymous access may be blocked by Vercel protection; do not treat the login screen as an app build failure without checking Vercel.
 
 ## Agent Notes
 
-- Keep `AGENT_CONTEXT.md` updated when project state changes.
 - Do not overwrite the current implementation with an older scaffold-only prompt.
 - If a future prompt says the repo has only docs/assets, verify the current tree first; that statement is now stale.
 - Preserve user or agent changes in a dirty working tree. Do not revert unrelated files.

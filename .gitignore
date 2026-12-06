@@ -1,5 +1,9 @@
 .next/
 node_modules/
+
+# Local agent notes — do not re-add
+AGENT_CONTEXT.md
+
 out/
 dist/
 build/
