@@ -138,6 +138,7 @@ class PayfastItnConcurrencyIntegrationTest {
 		assertThat(mail.sent())
 				.extracting(MailPort.MailMessage::to)
 				.containsExactly("buyer@example.com", "orders@crosswithswag.co.za");
+		assertThat(orderRepository.findByRef(ref).orElseThrow().mailSentAt()).isNotNull();
 	}
 
 	private void saveCreatedOrder(String ref) {
