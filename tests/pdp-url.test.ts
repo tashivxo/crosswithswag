@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { INITIAL_SIZE, pdpPath, stripSizeParam } from "@/lib/v4/pdp-url";
+import {
+  INITIAL_SIZE,
+  isSizeGuideHash,
+  pdpPath,
+  stripSizeParam,
+  withoutSizeGuideHash,
+} from "@/lib/v4/pdp-url";
 import { sizeAfterColourwaySwitch, productBySlug } from "@/lib/v4/products";
 
 describe("PDP initial size", () => {
@@ -29,5 +35,40 @@ describe("PDP URL", () => {
   it("leaves a URL with no size alone", () => {
     expect(stripSizeParam("?product=x")).toBeNull();
     expect(stripSizeParam("")).toBeNull();
+  });
+});
+
+describe("PDP size-guide hash", () => {
+  it("recognises size-guide with or without #", () => {
+    expect(isSizeGuideHash("#size-guide")).toBe(true);
+    expect(isSizeGuideHash("size-guide")).toBe(true);
+  });
+
+  it("rejects non-size-guide hashes (exact, case-sensitive)", () => {
+    expect(isSizeGuideHash("")).toBe(false);
+    expect(isSizeGuideHash("#shop")).toBe(false);
+    expect(isSizeGuideHash("#size-guide-extra")).toBe(false);
+    expect(isSizeGuideHash("#Size-Guide")).toBe(false);
+  });
+
+  it("strips size-guide hash and keeps query", () => {
+    expect(withoutSizeGuideHash("/current?product=foo#size-guide")).toBe(
+      "/current?product=foo",
+    );
+    expect(withoutSizeGuideHash("?product=foo&x=1#size-guide")).toBe(
+      "?product=foo&x=1",
+    );
+    expect(withoutSizeGuideHash("/current?product=foo#size-guide")).not.toContain(
+      "size-guide",
+    );
+  });
+
+  it("leaves other hashes and URLs without hash unchanged", () => {
+    expect(withoutSizeGuideHash("/current?product=foo#shop")).toBe(
+      "/current?product=foo#shop",
+    );
+    expect(withoutSizeGuideHash("/current?product=foo")).toBe(
+      "/current?product=foo",
+    );
   });
 });
