@@ -3549,6 +3549,13 @@ html[data-cs-short="1"]:has(.cs) .site-header::after {
 
 .pdp-size-guide {
   color: var(--ink);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  text-align: inherit;
 }
 
 .pdp-size-guide:hover {
@@ -6289,6 +6296,573 @@ html:has(.mf) body {
 
   .pl-popup__btn {
     min-height: 44px;
+  }
+}
+
+/* Figma 611:512 — PDP size-guide popup. Explicit cream/ink so cream-surface remap cannot invert it. */
+.sg-popup {
+  --void: #0a0a0a;
+  --sand: #d6d1c4;
+  --stone: #575d61;
+  --clay: #8c5e4a;
+  --ink: #2d2d2d;
+  --sg-cream: #f5f3e7;
+  --cta-fill: var(--clay);
+  --cta-on-fill: #f5f3e7;
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: grid;
+  place-items: center;
+  padding:
+    calc(var(--fp-hdr, 79px) + 16px)
+    var(--fp-pad-x, clamp(18px, 3.9vw, 56px))
+    24px;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.sg-popup[data-open="true"] {
+  pointer-events: auto;
+}
+
+.sg-popup__scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: rgba(10, 10, 10, 0.62);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--modal-open-dur) var(--modal-ease);
+}
+
+.sg-popup[data-open="true"] .sg-popup__scrim {
+  opacity: 1;
+}
+
+.sg-popup.is-closing .sg-popup__scrim {
+  opacity: 0;
+  transition-duration: var(--modal-close-dur);
+}
+
+.sg-popup__panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 720px);
+  max-width: 720px;
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 41px 49px 49px;
+  border: 1px solid #575d61;
+  background: #f5f3e7;
+  color: #2d2d2d;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(87, 93, 97, 0.55) transparent;
+}
+
+.sg-popup__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sg-popup__label {
+  color: #8c5e4a;
+}
+
+.sg-popup__mark-slot,
+.sg-popup__label--mobile,
+.sg-popup__close-label--mobile,
+.sg-popup__chart-label--mobile,
+.sg-popup__col--mobile {
+  display: none;
+}
+
+.sg-popup__section {
+  color: #575d61;
+}
+
+.sg-popup__close {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: #575d61;
+  cursor: pointer;
+  font: inherit;
+  transition: transform 160ms var(--ease);
+}
+
+.sg-popup__close:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sg-popup__close:hover .nav-label {
+    transform: scale(1.08) translateY(-2px);
+  }
+}
+
+.sg-popup__display {
+  margin: 28px 0 0;
+  font-size: clamp(40px, 8vw, 70px);
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  color: #2d2d2d;
+  white-space: pre-line;
+}
+
+.sg-popup__lede {
+  margin: 20px 0 0;
+  font-size: clamp(15px, 1.2vw, 17px);
+  line-height: 1.5;
+  color: #575d61;
+}
+
+.sg-popup__chart {
+  margin-top: 40px;
+}
+
+.sg-popup__table-wrap {
+  margin-top: 20px;
+  overflow-x: auto;
+}
+
+.sg-popup__table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.sg-popup__table th,
+.sg-popup__table td {
+  padding: 18px 8px 18px 0;
+  vertical-align: baseline;
+  border-top: 1px solid #575d61;
+}
+
+.sg-popup__table thead th {
+  padding-top: 0;
+  padding-bottom: 12px;
+  border-top: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #575d61;
+}
+
+.sg-popup__table tbody th {
+  font-size: 17px;
+  font-weight: 400;
+  color: #2d2d2d;
+}
+
+.sg-popup__table tbody th.sg-popup__size--accent {
+  color: #8c5e4a;
+}
+
+.sg-popup__table td {
+  white-space: nowrap;
+}
+
+.sg-popup__cm {
+  font-size: 15px;
+  color: #2d2d2d;
+}
+
+.sg-popup__in {
+  margin-left: 8px;
+  font-size: 13px;
+  color: #575d61;
+}
+
+.sg-popup__note {
+  margin: 16px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #575d61;
+}
+
+.sg-popup__measure {
+  margin-top: 48px;
+}
+
+.sg-popup__measure-intro {
+  margin: 16px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #575d61;
+}
+
+.sg-popup__measure-row {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  gap: 40px;
+  align-items: center;
+  margin-top: 24px;
+}
+
+.sg-popup__diagram {
+  width: min(100%, 280px);
+  aspect-ratio: 560 / 500;
+}
+
+.sg-popup__diagram img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sg-popup__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.sg-popup__step-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #2d2d2d;
+}
+
+.sg-popup__mark {
+  margin-right: 8px;
+  color: #8c5e4a;
+}
+
+.sg-popup__step-body {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #575d61;
+}
+
+.sg-popup__fit {
+  margin-top: 48px;
+}
+
+.sg-popup__fit-rows {
+  margin: 16px 0 0;
+}
+
+.sg-popup__fit-row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 24px;
+  align-items: baseline;
+  padding: 18px 0;
+  border-top: 1px solid #575d61;
+}
+
+.sg-popup__fit-row:last-child {
+  border-bottom: 1px solid #575d61;
+}
+
+.sg-popup__fit-row dt {
+  color: #575d61;
+}
+
+.sg-popup__fit-row dd {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #2d2d2d;
+}
+
+.sg-popup__help {
+  margin: 40px 0 0;
+  font-size: clamp(15px, 1.2vw, 17px);
+  line-height: 1.5;
+  color: #575d61;
+}
+
+.sg-popup__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.sg-popup__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 18px 28px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.sg-popup__btn--fill {
+  background: #2d2d2d;
+  border-color: #2d2d2d;
+  color: #f5f3e7;
+}
+
+.sg-popup__btn--outline {
+  background: transparent;
+  border-color: #2d2d2d;
+  color: #2d2d2d;
+}
+
+.sg-popup .btn.sg-popup__btn--fill:not([aria-disabled="true"]):not(:disabled):hover,
+.sg-popup .btn.sg-popup__btn--fill:not([aria-disabled="true"]):not(:disabled):focus-visible {
+  background: #2d2d2d;
+}
+
+.sg-popup__chunk {
+  opacity: 0;
+  transform: translateY(var(--page-slide-distance));
+  filter: blur(var(--panel-blur));
+  transition:
+    opacity var(--modal-open-dur) var(--modal-ease),
+    transform var(--modal-open-dur) var(--modal-ease),
+    filter var(--modal-open-dur) var(--modal-ease);
+}
+
+.t-modal.is-open .sg-popup__chunk {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+.t-modal.is-open .sg-popup__head {
+  transition-delay: 0ms;
+}
+
+.t-modal.is-open .sg-popup__display {
+  transition-delay: 80ms;
+}
+
+.t-modal.is-open .sg-popup__lede {
+  transition-delay: 140ms;
+}
+
+.t-modal.is-open .sg-popup__chart,
+.t-modal.is-open .sg-popup__note {
+  transition-delay: 200ms;
+}
+
+.t-modal.is-open .sg-popup__measure {
+  transition-delay: 280ms;
+}
+
+.t-modal.is-open .sg-popup__fit {
+  transition-delay: 360ms;
+}
+
+.t-modal.is-open .sg-popup__help,
+.t-modal.is-open .sg-popup__actions {
+  transition-delay: 440ms;
+}
+
+.t-modal.is-closing .sg-popup__chunk {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-popup__scrim,
+  .sg-popup__chunk,
+  .sg-popup__close,
+  .sg-popup__btn {
+    transition: none !important;
+    filter: none;
+    transform: none;
+  }
+
+  .t-modal.is-open .sg-popup__chunk {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@media (max-width: 720px) {
+  /* Figma 619:493 — full-bleed cream sheet, not a padded 720 card. */
+  .sg-popup {
+    z-index: 160;
+    display: block;
+    padding: 0;
+    background: #f5f3e7;
+  }
+
+  .sg-popup__scrim {
+    display: none;
+  }
+
+  .sg-popup__panel {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: 100%;
+    border: 0;
+    padding: 0;
+  }
+
+  .sg-popup__head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: 64px;
+    flex: 0 0 64px;
+    padding: 0 20px;
+    background: #f5f3e7;
+    border-bottom: 1px solid #575d61;
+  }
+
+  .sg-popup__mark-slot {
+    display: block;
+    width: 72px;
+    height: 26px;
+    overflow: hidden;
+    flex: 0 0 auto;
+    color: #0a0a0a;
+  }
+
+  .sg-popup__logo.wordmark {
+    color: #0a0a0a;
+    background: #0a0a0a;
+    width: 131.35%;
+    margin-left: -15.61%;
+    margin-top: -31.94%;
+    aspect-ratio: 909 / 697;
+    mask-size: 100% 100%;
+    -webkit-mask-size: 100% 100%;
+  }
+
+  .sg-popup__label--desktop,
+  .sg-popup__close-label--desktop,
+  .sg-popup__chart-label--desktop,
+  .sg-popup__col--desktop {
+    display: none;
+  }
+
+  .sg-popup__label--mobile,
+  .sg-popup__close-label--mobile,
+  .sg-popup__chart-label--mobile,
+  .sg-popup__col--mobile {
+    display: inline;
+  }
+
+  .sg-popup__label--mobile {
+    display: block;
+  }
+
+  .sg-popup__close {
+    color: #2d2d2d;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .sg-popup__body {
+    padding: 32px 20px 48px;
+  }
+
+  .sg-popup__display {
+    margin-top: 20px;
+    font-size: 52px;
+    line-height: 0.92;
+    letter-spacing: -0.03em;
+  }
+
+  .sg-popup__lede {
+    margin-top: 16px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .sg-popup__chart {
+    margin-top: 36px;
+  }
+
+  .sg-popup__table {
+    table-layout: fixed;
+  }
+
+  .sg-popup__table th:nth-child(1) {
+    width: 17%;
+  }
+
+  .sg-popup__table td {
+    white-space: normal;
+  }
+
+  .sg-popup__cm,
+  .sg-popup__in {
+    display: block;
+  }
+
+  .sg-popup__cm {
+    color: #0a0a0a;
+  }
+
+  .sg-popup__in {
+    margin-top: 2px;
+    margin-left: 0;
+    font-size: 12px;
+    line-height: 15px;
+  }
+
+  .sg-popup__note {
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  .sg-popup__measure-row {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .sg-popup__diagram {
+    width: min(100%, 280px);
+    aspect-ratio: 280 / 250;
+    margin-inline: auto;
+  }
+
+  .sg-popup__fit-row {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .sg-popup__actions {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .sg-popup__btn {
+    flex: none;
+    width: 100%;
+    min-height: 49px;
+    padding: 18px 20px;
   }
 }
 

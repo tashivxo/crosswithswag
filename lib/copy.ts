@@ -168,6 +168,66 @@ export const productPage = {
     name: "— the.director",
     edition: "standard edition",
   },
+  sizeGuidePopup: {
+    label: "[ SIZE GUIDE ]",
+    close: "[ CLOSE ]",
+    closeMobile: "CLOSE ✕",
+    headline: "FIND YOUR\nFIT.",
+    intro:
+      "standard edition tee — 220gsm combed cotton, regular unisex cut. sizes s to 3xl.",
+    chartLabel: "[ 01 — GARMENT MEASUREMENTS · CM + IN ]",
+    chartLabelMobile: "[ 01 — MEASUREMENTS · CM + IN ]",
+    columns: ["SIZE", "HALF-CHEST", "BODY LENGTH", "SLEEVE"],
+    columnsMobile: ["SIZE", "CHEST", "LENGTH", "SLEEVE"],
+    tableNote:
+      "flat garment measurements, seam to seam. allow ±1.5 cm across production batches. between two sizes? take the larger for a relaxed drape.",
+    measureLabel: "[ 02 — HOW TO MEASURE ]",
+    measureIntro:
+      "measure a tee you already own — it is more accurate than measuring your body. lay it flat and smooth it out.",
+    steps: [
+      {
+        mark: "A",
+        title: "HALF-CHEST",
+        body: "straight across, armpit seam to armpit seam, 1 cm below the armhole.",
+      },
+      {
+        mark: "B",
+        title: "BODY LENGTH",
+        body: "highest point of the shoulder, next to the collar, straight down to the bottom hem.",
+      },
+      {
+        mark: "C",
+        title: "SLEEVE LENGTH",
+        body: "from the shoulder seam down to the cuff edge.",
+      },
+    ],
+    fitLabel: "[ 03 — FIT + CARE ]",
+    fitRows: [
+      {
+        label: "FIT",
+        value:
+          "regular unisex cut — true to size, holds its shape without clinging.",
+      },
+      {
+        label: "BETWEEN SIZES",
+        value:
+          "take your usual size for a clean everyday fit, or size up one for a looser drape.",
+      },
+      {
+        label: "MODEL",
+        value: "[ height · chest · size worn — to confirm ]",
+      },
+      {
+        label: "CARE",
+        value:
+          "wash cold (30°c) inside out · line dry in the shade · cool iron on the reverse, never over the print.",
+      },
+    ],
+    help: "still unsure? message us your height and usual size and we will help you pick.",
+    messageUs: "MESSAGE US →",
+    backToProduct: "BACK TO PRODUCT",
+    messageUsHref: "mailto:support@crosswithswag.co.za",
+  },
 };
 
 /**

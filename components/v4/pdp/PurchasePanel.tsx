@@ -1,9 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { AtcButtonContent } from "@/components/v4/cart/AtcButtonContent";
+import { SizeGuidePopup } from "@/components/v4/pdp/SizeGuidePopup";
 import { productPage } from "@/lib/copy";
+import { getLenis } from "@/lib/lenis";
+import { isSizeGuideHash, withoutSizeGuideHash } from "@/lib/v4/pdp-url";
 import {
   atcCheckVisible,
   atcHoverPrompt,
@@ -146,6 +148,8 @@ export function PurchasePanel({
   onSelectColourway: (slug: string) => void;
 }) {
   const { addLine } = useCart();
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
+  const sizeGuideTriggerRef = useRef<HTMLButtonElement>(null);
   const { phase, isLocked, feedbackActive, activate, ready: atcReady } = useAtcPhase(
     () => {
       if (selectedSize) addLine(product, selectedSize);
@@ -209,6 +213,42 @@ export function PurchasePanel({
     activate();
   };
 
+  useEffect(() => {
+    const syncFromHash = () => {
+      if (isSizeGuideHash(window.location.hash)) setSizeGuideOpen(true);
+    };
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+  }, []);
+
+  const replaceLocation = useCallback((next: string) => {
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next === current) return;
+    const x = window.scrollX;
+    const y = window.scrollY;
+    window.history.replaceState(window.history.state, "", next);
+    window.scrollTo(x, y);
+  }, []);
+
+  const openSizeGuide = () => {
+    getLenis()?.stop();
+    setSizeGuideOpen(true);
+    replaceLocation(
+      `${window.location.pathname}${window.location.search}#size-guide`,
+    );
+  };
+
+  const closeSizeGuide = useCallback(() => {
+    setSizeGuideOpen(false);
+    replaceLocation(
+      withoutSizeGuideHash(
+        `${window.location.pathname}${window.location.search}${window.location.hash}`,
+      ),
+    );
+    sizeGuideTriggerRef.current?.focus({ preventScroll: true });
+  }, [replaceLocation]);
+
   return (
     <div className="pdp-panel">
       <span className="lbl pdp-kicker">
@@ -254,15 +294,18 @@ export function PurchasePanel({
         </div>
       ) : null}
 
-      <div className="pdp-field" id="size-guide">
+      <div className="pdp-field">
         <div className="pdp-field__head">
           <span className="lbl">{productPage.sizeLabel}</span>
-          <Link
-            href={`/current?product=${product.slug}#size-guide`}
+          <button
+            ref={sizeGuideTriggerRef}
+            type="button"
             className="lbl pdp-size-guide"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={openSizeGuide}
           >
             {productPage.sizeGuide}
-          </Link>
+          </button>
         </div>
         <SizeLinks
           product={product}
@@ -335,6 +378,8 @@ export function PurchasePanel({
           />
         </button>
       </div>
+
+      <SizeGuidePopup open={sizeGuideOpen} onDismiss={closeSizeGuide} />
     </div>
   );
 }

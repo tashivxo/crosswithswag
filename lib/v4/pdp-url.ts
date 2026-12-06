@@ -19,3 +19,15 @@ export function stripSizeParam(search: string): string | null {
   const rest = params.toString();
   return rest ? `?${rest}` : "";
 }
+
+export function isSizeGuideHash(hash: string): boolean {
+  return hash === "#size-guide" || hash === "size-guide";
+}
+
+export function withoutSizeGuideHash(href: string): string {
+  const hashIndex = href.indexOf("#");
+  if (hashIndex === -1) return href;
+  const hash = href.slice(hashIndex);
+  if (!isSizeGuideHash(hash)) return href;
+  return href.slice(0, hashIndex);
+}
