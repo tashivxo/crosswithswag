@@ -19,10 +19,25 @@ import za.co.crosswithswag.api.domain.order.ShipMethod;
 
 class PaidOrderMailerTest {
 
+	private static final String PINNED_STAFF_BODY = """
+			SWAG-MAIL1
+			Buyer / buyer@example.com / 082
+			PAXI_COLLECT
+			PEP1 Sea Point Main Rd""";
+
+	private static final String PINNED_STAFF_CSV =
+			"ref,email,name,phone,ship_method,paxi_code,paxi_name,address,sku,size,qty,unit_price_cents,product,colourway\n"
+					+ "SWAG-MAIL1,buyer@example.com,Buyer,082,PAXI_COLLECT,PEP1,Sea Point,PEP1 Sea Point Main Rd,express-dispatch-black,M,1,35000,PRODUCT EXPRESS,black\n";
+
+	private static final String RECEIPT_CLOSER = """
+			made to order — we will write again when it ships.
+			questions or changes: support@crosswithswag.co.za""";
+
 	@Test
 	void csvIncludesLineAndGuest() {
 		Order order = order();
 		String csv = PaidOrderMailer.csv(order);
+		assertThat(csv).isEqualTo(PINNED_STAFF_CSV);
 		assertThat(csv).startsWith("ref,email,name,phone,ship_method,");
 		assertThat(csv).contains("SWAG-MAIL1");
 		assertThat(csv).contains("express-dispatch-black,M,1,35000");
@@ -36,6 +51,30 @@ class PaidOrderMailerTest {
 		assertThat(port.sent().get(0).to()).isEqualTo("buyer@example.com");
 		assertThat(port.sent().get(1).to()).isEqualTo("orders@crosswithswag.co.za");
 		assertThat(port.sent().get(1).attachmentCsv()).contains("SWAG-MAIL1");
+	}
+
+	@Test
+	void buyerReceiptMailMatchesMarcusContractAndStaffCopyStaysPinned() {
+		RecordingMailPort port = new RecordingMailPort();
+		Order order = order();
+		new PaidOrderMailer(port, "orders@crosswithswag.co.za").sendPaidMails(order);
+
+		MailPort.MailMessage buyer = port.sent().get(0);
+		MailPort.MailMessage staff = port.sent().get(1);
+
+		assertThat(buyer.subject()).isEqualTo("swag. receipt — SWAG-MAIL1");
+		assertThat(buyer.htmlBody()).isNotBlank();
+		assertThat(buyer.attachmentCsv()).isNull();
+		assertThat(buyer.body()).endsWith(RECEIPT_CLOSER);
+		assertThat(buyer.body()).contains("paid 7 dec 2026, 20:55 sast");
+
+		assertThat(staff.subject()).isEqualTo("paid SWAG-MAIL1");
+		assertThat(staff.body()).isEqualTo(PINNED_STAFF_BODY);
+		assertThat(PaidOrderMailer.csv(order)).isEqualTo(PINNED_STAFF_CSV);
+		assertThat(staff.attachmentCsv()).isEqualTo(PINNED_STAFF_CSV);
+		assertThat(staff.htmlBody()).isNull();
+
+		assertBuyerPayloadOmitsOperationalFields(buyer);
 	}
 
 	@Test
@@ -96,12 +135,25 @@ class PaidOrderMailerTest {
 		assertThat(logs).contains("recipient=buyer");
 		assertThat(logs).contains("recipient=orders");
 		assertThat(logs).doesNotContain("we received payment");
+		assertThat(logs).doesNotContain(RECEIPT_CLOSER);
+		assertThat(logs).doesNotContain("questions or changes: support@crosswithswag.co.za");
+		assertThat(logs).doesNotContain("PRODUCT EXPRESS");
+		assertThat(logs).doesNotContain("#D6D1C4");
 		assertThat(logs).doesNotContain("express-dispatch-black");
-		assertThat(logs).doesNotContain(PaidOrderMailer.csv(order()));
+		assertThat(logs).doesNotContain(PINNED_STAFF_CSV);
+	}
+
+	private static void assertBuyerPayloadOmitsOperationalFields(MailPort.MailMessage buyer) {
+		for (String payload : List.of(buyer.body(), buyer.htmlBody())) {
+			assertThat(payload).doesNotContain("082");
+			assertThat(payload).doesNotContain("buyer@example.com");
+			assertThat(payload).doesNotContain("express-dispatch-black");
+			assertThat(payload).doesNotContain("Buyer");
+		}
 	}
 
 	private static Order order() {
-		Instant now = Instant.now();
+		Instant paidAt = Instant.parse("2026-12-07T18:55:00Z");
 		return new Order(
 				UUID.randomUUID(),
 				"SWAG-MAIL1",
@@ -119,7 +171,7 @@ class PaidOrderMailerTest {
 				41_000,
 				"ZAR",
 				List.of(new OrderLine("express-dispatch-black", "M", 1, 35_000, "PRODUCT EXPRESS", "black")),
-				now,
-				now);
+				paidAt.minusSeconds(120),
+				paidAt);
 	}
 }

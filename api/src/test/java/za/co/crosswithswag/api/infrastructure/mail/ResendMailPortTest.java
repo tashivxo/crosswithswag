@@ -3,6 +3,8 @@ package za.co.crosswithswag.api.infrastructure.mail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -16,6 +18,8 @@ class ResendMailPortTest {
 
 	private static final MailPort.MailMessage MESSAGE =
 			new MailPort.MailMessage("buyer@example.com", "SWAG order SWAG-UKAKFK", "SECRET_BODY_TEXT", "csv-secret");
+
+	private static final ObjectMapper JSON = new ObjectMapper();
 
 	@Test
 	void retriesOnceOn5xxThenSucceeds() {
@@ -75,5 +79,35 @@ class ResendMailPortTest {
 		assertThat(logs).doesNotContain("csv-secret");
 		assertThat(logs).doesNotContain("re_test_secret_key");
 		assertThat(logs).doesNotContain("Bearer");
+	}
+
+	@Test
+	void postJsonIncludesHtmlWhenHtmlBodySet() throws Exception {
+		ResendMailPortTestSupport.ScriptedFactory factory = new ResendMailPortTestSupport.ScriptedFactory();
+		factory.thenStatus(HttpStatus.OK);
+		MailPort.MailMessage message = new MailPort.MailMessage(
+				"buyer@example.com", "subject", "plain text", null, "<p>sand #D6D1C4</p>");
+
+		ResendMailPortTestSupport.port(factory).send(message);
+
+		assertThat(factory.requests()).isEqualTo(1);
+		JsonNode json = JSON.readTree(factory.requestBodiesUtf8().getFirst());
+		assertThat(json.has("html")).isTrue();
+		assertThat(json.get("html").asText()).isEqualTo("<p>sand #D6D1C4</p>");
+		assertThat(json.get("text").asText()).isEqualTo("plain text");
+	}
+
+	@Test
+	void postJsonOmitsHtmlKeyWhenHtmlBodyNull() throws Exception {
+		ResendMailPortTestSupport.ScriptedFactory factory = new ResendMailPortTestSupport.ScriptedFactory();
+		factory.thenStatus(HttpStatus.OK);
+		MailPort.MailMessage message =
+				new MailPort.MailMessage("buyer@example.com", "subject", "plain text", null, null);
+
+		ResendMailPortTestSupport.port(factory).send(message);
+
+		JsonNode json = JSON.readTree(factory.requestBodiesUtf8().getFirst());
+		assertThat(json.has("html")).isFalse();
+		assertThat(json.get("text").asText()).isEqualTo("plain text");
 	}
 }
