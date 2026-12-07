@@ -74,6 +74,9 @@ class PaidOrderMailerTest {
 		assertThat(staff.attachmentCsv()).isEqualTo(PINNED_STAFF_CSV);
 		assertThat(staff.htmlBody()).isNull();
 
+		assertThat(buyer.embedWordmark()).isTrue();
+		assertThat(staff.embedWordmark()).isFalse();
+
 		assertBuyerPayloadOmitsOperationalFields(buyer);
 	}
 

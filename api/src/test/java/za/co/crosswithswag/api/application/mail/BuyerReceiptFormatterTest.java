@@ -56,7 +56,8 @@ class BuyerReceiptFormatterTest {
 		assertThat(text).contains("R60.00");
 		assertThat(text).contains("R160.00");
 		assertThat(text).contains("ZAR");
-		assertThat(text).doesNotContain("R350.00");
+		assertThat(text).contains("unit R350.00");
+		assertThat(text).contains("line R350.00");
 	}
 
 	@Test
