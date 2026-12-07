@@ -78,7 +78,7 @@ public class ResendMailPort implements MailPort {
 					"content", Base64.getEncoder()
 							.encodeToString(message.attachmentCsv().getBytes(StandardCharsets.UTF_8))));
 		}
-		if (htmlBody != null && !htmlBody.isBlank()) {
+		if (message.embedWordmark() && htmlBody != null && !htmlBody.isBlank()) {
 			attachments.add(wordmarkAttachment());
 		}
 		if (!attachments.isEmpty()) {
@@ -109,7 +109,7 @@ public class ResendMailPort implements MailPort {
 		Map<String, String> attachment = new LinkedHashMap<>();
 		attachment.put("filename", "swag-wordmark-black-on-sand.png");
 		attachment.put("content", Base64.getEncoder().encodeToString(png));
-		attachment.put("content_id", "swag-wordmark");
+		attachment.put("content_id", MailPort.WORDMARK_CONTENT_ID);
 		return attachment;
 	}
 

@@ -26,8 +26,17 @@ public class PaidOrderMailer {
 				BuyerReceiptFormatter.subject(order),
 				BuyerReceiptFormatter.text(order),
 				null,
-				BuyerReceiptFormatter.html(order));
-		sendOne(order, "orders", staffTo, "paid " + order.ref(), staffBody(order), csv(order), null);
+				BuyerReceiptFormatter.html(order),
+				true);
+		sendOne(
+				order,
+				"orders",
+				staffTo,
+				"paid " + order.ref(),
+				staffBody(order),
+				csv(order),
+				null,
+				false);
 	}
 
 	private void sendOne(
@@ -37,9 +46,11 @@ public class PaidOrderMailer {
 			String subject,
 			String body,
 			String attachmentCsv,
-			String htmlBody) {
+			String htmlBody,
+			boolean embedWordmark) {
 		try {
-			mailPort.send(new MailPort.MailMessage(to, subject, body, attachmentCsv, htmlBody));
+			mailPort.send(
+					new MailPort.MailMessage(to, subject, body, attachmentCsv, htmlBody, embedWordmark));
 		} catch (RuntimeException ex) {
 			log.error("paid order mail failed ref={} recipient={}", order.ref(), recipientType, ex);
 		}
