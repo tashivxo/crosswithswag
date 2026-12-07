@@ -95,6 +95,26 @@ class ResendMailPortTest {
 		assertThat(json.has("html")).isTrue();
 		assertThat(json.get("html").asText()).isEqualTo("<p>sand #D6D1C4</p>");
 		assertThat(json.get("text").asText()).isEqualTo("plain text");
+		assertThat(hasWordmarkContentId(json)).isFalse();
+	}
+
+	@Test
+	void postJsonEmbedsWordmarkWhenEmbedWordmarkTrue() throws Exception {
+		ResendMailPortTestSupport.ScriptedFactory factory = new ResendMailPortTestSupport.ScriptedFactory();
+		factory.thenStatus(HttpStatus.OK);
+		MailPort.MailMessage message = new MailPort.MailMessage(
+				"buyer@example.com",
+				"subject",
+				"plain text",
+				null,
+				"<img src=\"cid:swag-wordmark\" alt=\"swag.\" />",
+				true);
+
+		ResendMailPortTestSupport.port(factory).send(message);
+
+		assertThat(factory.requests()).isEqualTo(1);
+		JsonNode json = JSON.readTree(factory.requestBodiesUtf8().getFirst());
+		assertThat(hasWordmarkContentId(json)).isTrue();
 	}
 
 	@Test
@@ -109,5 +129,18 @@ class ResendMailPortTest {
 		JsonNode json = JSON.readTree(factory.requestBodiesUtf8().getFirst());
 		assertThat(json.has("html")).isFalse();
 		assertThat(json.get("text").asText()).isEqualTo("plain text");
+	}
+
+	private static boolean hasWordmarkContentId(JsonNode json) {
+		if (!json.has("attachments")) {
+			return false;
+		}
+		for (JsonNode attachment : json.get("attachments")) {
+			if (attachment.has("content_id")
+					&& "swag-wordmark".equals(attachment.get("content_id").asText())) {
+				return true;
+			}
+		}
+		return false;
 	}
 }
