@@ -1,24 +1,257 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ButtonHTMLAttributes,
+} from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import {
-  WORDMARK_DOCK_SCROLL,
-  WordmarkDriftDock,
-  getDockScrub,
-  getWordmarkDockTrigger,
-} from "@/components/v3/WordmarkDriftDock";
-import { mountComingSoonChrome } from "@/lib/coming-soon-dock";
+import { WordmarkDriftDock } from "@/components/v3/WordmarkDriftDock";
+import { acquireLandingDock } from "@/lib/landing-dock";
 import { useShortScreen } from "@/lib/use-short-screen";
 import {
-  isHomeIntroSeen,
   queueRouteScroll,
   scrollToHomeLanding,
+  scrollToShop,
+  shopNavIntent,
 } from "@/lib/home-scroll";
-import { navItems, normalizePath } from "@/lib/sections.config";
+import {
+  DESKTOP_NAV_QUERY,
+  getDesktopNavItems,
+  isDesktopNavCurrent,
+  navItems,
+  normalizePath,
+} from "@/lib/sections.config";
+import { CartIcon, type CartIconHandle } from "@/components/icons/cart";
+import { ATC_PHASE_TIMING } from "@/lib/v4/cart/atc-phase-controller";
+import {
+  headerCartRollFrom,
+  shouldRollHeaderCartCount,
+  type HeaderCartCountCause,
+} from "@/lib/v4/cart/header-cart-count-roll";
+import { headerCartCountDom } from "@/lib/v4/cart/header-cart-count-display";
+import { useCart } from "@/lib/v4/cart/CartProvider";
+
+const HEADER_CART_ICON_SIZE = 18;
+const HEADER_CART_COUNT_ROLL_MS = 200;
+const HEADER_CART_ADDING_BEAT_MS =
+  ATC_PHASE_TIMING.textSwapMs + ATC_PHASE_TIMING.addingDwellMs;
+
+type HeaderCartRoll = {
+  revision: number;
+  from: number;
+  to: number;
+  delayMs: number;
+};
+
+const REDUCE_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia(REDUCE_MOTION_QUERY).matches
+  );
+}
+
+function subscribeReducedMotion(onStoreChange: () => void) {
+  const media = window.matchMedia(REDUCE_MOTION_QUERY);
+  const onChange = () => {
+    flushSync(onStoreChange);
+  };
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function getReducedMotion() {
+  return prefersReducedMotion();
+}
+
+function HeaderCartTrigger({
+  count,
+  lastChangeCause,
+  acceptedAddRevision,
+  className,
+  onMouseEnter,
+  onMouseLeave,
+  ...buttonProps
+}: {
+  count: number;
+  lastChangeCause: HeaderCartCountCause;
+  acceptedAddRevision: number;
+} & ButtonHTMLAttributes<HTMLButtonElement>) {
+  const iconRef = useRef<CartIconHandle>(null);
+  const hoveredRef = useRef(false);
+  const mountedRef = useRef(true);
+  const addBounceActiveRef = useRef(false);
+  const addBounceGenRef = useRef(0);
+
+  const reduceMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotion,
+    () => false,
+  );
+  const mayRoll =
+    shouldRollHeaderCartCount(lastChangeCause) &&
+    acceptedAddRevision > 0 &&
+    !reduceMotion;
+
+  const [settledCount, setSettledCount] = useState(count);
+  const [roll, setRoll] = useState<HeaderCartRoll | null>(null);
+  const [appliedRevision, setAppliedRevision] = useState(0);
+
+  const snapping = !mayRoll;
+  const newRevision = mayRoll && appliedRevision !== acceptedAddRevision;
+  const nextSettled = snapping ? count : settledCount;
+  const nextRevision = snapping || newRevision ? acceptedAddRevision : appliedRevision;
+  const nextRoll = snapping
+    ? null
+    : newRevision && settledCount !== count
+      ? {
+          revision: acceptedAddRevision,
+          from: headerCartRollFrom({
+            settledCount,
+            count,
+            activeRoll: roll,
+          }),
+          to: count,
+          delayMs: HEADER_CART_ADDING_BEAT_MS,
+        }
+      : roll;
+
+  if (nextSettled !== settledCount) setSettledCount(nextSettled);
+  if (nextRevision !== appliedRevision) setAppliedRevision(nextRevision);
+  if (nextRoll !== roll) setRoll(nextRoll);
+
+  const countDom = headerCartCountDom({
+    reduceMotion,
+    count,
+    settledCount: nextSettled,
+    roll: nextRoll,
+  });
+  const displayRoll = countDom.roll;
+
+  const playAddBounce = useCallback(() => {
+    if (prefersReducedMotion()) return;
+    const gen = ++addBounceGenRef.current;
+    addBounceActiveRef.current = true;
+    const icon = iconRef.current;
+    void Promise.resolve(icon?.startAnimation()).finally(() => {
+      if (gen !== addBounceGenRef.current) return;
+      addBounceActiveRef.current = false;
+      if (!mountedRef.current) return;
+      if (!hoveredRef.current) icon?.stopAnimation();
+    });
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      addBounceGenRef.current += 1;
+      addBounceActiveRef.current = false;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!reduceMotion) return;
+    addBounceGenRef.current += 1;
+    addBounceActiveRef.current = false;
+    iconRef.current?.stopAnimation();
+    if (roll !== null || settledCount !== count) {
+      flushSync(() => {
+        setSettledCount(count);
+        setRoll(null);
+      });
+    }
+  }, [reduceMotion, roll, count, settledCount]);
+
+  useEffect(() => {
+    if (!roll) return undefined;
+    const delayMs = roll.delayMs;
+    const bounceId = window.setTimeout(() => {
+      playAddBounce();
+    }, delayMs);
+    const settleId = window.setTimeout(() => {
+      setSettledCount(roll.to);
+      setRoll(null);
+    }, delayMs + HEADER_CART_COUNT_ROLL_MS);
+    return () => {
+      window.clearTimeout(bounceId);
+      window.clearTimeout(settleId);
+    };
+  }, [roll, playAddBounce]);
+
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-label={`Cart (${count})`}
+      {...buttonProps}
+      onMouseEnter={(event) => {
+        hoveredRef.current = true;
+        if (!addBounceActiveRef.current) {
+          void iconRef.current?.startAnimation();
+        }
+        onMouseEnter?.(event);
+      }}
+      onMouseLeave={(event) => {
+        hoveredRef.current = false;
+        if (!addBounceActiveRef.current) {
+          iconRef.current?.stopAnimation();
+        }
+        onMouseLeave?.(event);
+      }}
+    >
+      <span className="site-header__cart-control">
+        <CartIcon
+          ref={iconRef}
+          size={HEADER_CART_ICON_SIZE}
+          className="site-header__cart-icon"
+        />
+        <span
+          className="site-header__cart-count"
+          aria-hidden="true"
+          data-header-cart-count-ticking={displayRoll ? "true" : undefined}
+          style={
+            displayRoll
+              ? {
+                  ["--header-cart-count-delay" as string]: `${displayRoll.delayMs}ms`,
+                  ["--header-cart-count-dur" as string]: `${HEADER_CART_COUNT_ROLL_MS}ms`,
+                }
+              : undefined
+          }
+        >
+          {displayRoll ? (
+            <>
+              <span
+                key={`out-${displayRoll.revision}`}
+                data-cart-count-role="outgoing"
+              >
+                {displayRoll.from}
+              </span>
+              <span
+                key={`in-${displayRoll.revision}`}
+                data-cart-count-role="incoming"
+              >
+                {displayRoll.to}
+              </span>
+            </>
+          ) : (
+            countDom.settledDigit
+          )}
+        </span>
+      </span>
+    </button>
+  );
+}
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -83,7 +316,11 @@ export function SiteHeader({
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [chromeLive, setChromeLive] = useState(mode === "docked");
   const shortScreen = useShortScreen();
+  const navTab = ready && chromeLive ? 0 : -1;
+  const { count, lastChangeCause, acceptedAddRevision, openDrawer } =
+    useCart();
   const burgerRef = useRef<HTMLButtonElement>(null);
   const chromeRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -94,6 +331,16 @@ export function SiteHeader({
   const openMenu = () => setMenuOpen(true);
 
   const currentPath = normalizePath(pathname);
+
+  useEffect(() => {
+    const media = window.matchMedia(DESKTOP_NAV_QUERY);
+    const sync = () => {
+      if (media.matches) setMenuOpen(false);
+    };
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     document.body.classList.toggle("locked", menuOpen);
@@ -173,78 +420,76 @@ export function SiteHeader({
 
     const chrome = chromeRef.current;
     const header = headerRef.current;
-    if (mode === "hero") {
-      const cleanup = mountComingSoonChrome({ chrome, header });
-      if (cleanup) return cleanup;
-    }
-
-    const intro = getWordmarkDockTrigger();
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    const introSeen = isHomeIntroSeen();
+
+    const armChrome = (live: boolean) => {
+      if (live) chrome.setAttribute("data-interactive", "");
+      else chrome.removeAttribute("data-interactive");
+      chrome.style.pointerEvents = live ? "auto" : "none";
+      setChromeLive(live);
+    };
 
     const showChrome = () => {
       gsap.set(chrome, {
         autoAlpha: 1,
         y: 0,
-        pointerEvents: "auto",
       });
+      armChrome(true);
       if (header) {
         gsap.set(header, { "--header-line": 1 });
       }
     };
 
-    if (mode === "docked" || !intro || reduceMotion) {
+    if (mode === "docked" || reduceMotion) {
       showChrome();
       return;
     }
 
-    if (introSeen) {
-      scrollToHomeLanding({ immediate: true });
+    const dock = acquireLandingDock();
+    if (!dock) {
       showChrome();
+      return;
     }
 
-    const ctx = gsap.context(() => {
-      const dockScroll = () => ({
-        trigger: intro,
-        start: WORDMARK_DOCK_SCROLL.start,
-        end: WORDMARK_DOCK_SCROLL.end,
-        scrub: getDockScrub(),
-      });
+    armChrome(false);
+    const stopProgress = dock.onProgress((progress) => {
+      armChrome(progress >= 0.85);
+    });
 
-      gsap.fromTo(
+    const ctx = gsap.context(() => {
+      dock.timeline.fromTo(
         chrome,
         {
           autoAlpha: 0,
           y: -8,
-          pointerEvents: "none",
         },
         {
           autoAlpha: 1,
           y: 0,
-          pointerEvents: "auto",
           ease: "none",
-          immediateRender: !introSeen,
-          scrollTrigger: dockScroll(),
+          duration: 1,
         },
+        0,
       );
 
       if (header) {
-        gsap.fromTo(
+        dock.timeline.fromTo(
           header,
           { "--header-line": 0 },
-          {
-            "--header-line": 1,
-            ease: "none",
-            immediateRender: !introSeen,
-            scrollTrigger: dockScroll(),
-          },
+          { "--header-line": 1, ease: "none", duration: 1 },
+          0,
         );
       }
     }, chrome);
 
-    return () => ctx.revert();
+    return () => {
+      stopProgress();
+      armChrome(false);
+      ctx.revert();
+      dock.release();
+    };
   }, [ready, mode, shortScreen]);
 
   return (
@@ -273,13 +518,83 @@ export function SiteHeader({
           <div
             ref={chromeRef}
             className="site-header__chrome"
-            aria-hidden={!ready}
+            aria-hidden={!ready || !chromeLive}
           >
+            <nav className="site-nav" aria-label="Primary">
+              {getDesktopNavItems().map((item) => {
+                const current = isDesktopNavCurrent(item, currentPath);
+                const className = "site-nav__link";
+                const label = item.navLabel;
+
+                if (item.action === "cart") {
+                  return (
+                    <HeaderCartTrigger
+                      key={item.id}
+                      count={count}
+                      lastChangeCause={lastChangeCause}
+                      acceptedAddRevision={acceptedAddRevision}
+                      className={className}
+                      tabIndex={navTab}
+                      aria-current={current ? "page" : undefined}
+                      onClick={openDrawer}
+                    />
+                  );
+                }
+
+                return (
+                  <Link
+                    key={item.id}
+                    className={className}
+                    href={item.href}
+                    tabIndex={navTab}
+                    aria-current={current ? "page" : undefined}
+                    onAuxClick={() => {
+                      /* native <a href> handles middle-click */
+                    }}
+                    onClick={(event) => {
+                      if (
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey ||
+                        event.button === 1
+                      ) {
+                        return;
+                      }
+                      event.preventDefault();
+                      const chapterPath = normalizePath(item.href);
+                      if (item.id === "home") {
+                        if (shopNavIntent(currentPath) === "scroll-shop") {
+                          scrollToShop();
+                          return;
+                        }
+                        router.push(item.href, { scroll: false });
+                        return;
+                      }
+                      if (chapterPath !== currentPath) {
+                        router.push(item.href, { scroll: true });
+                      }
+                      queueRouteScroll(chapterPath);
+                    }}
+                  >
+                    <span className="nav-label">{label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+            <HeaderCartTrigger
+              count={count}
+              lastChangeCause={lastChangeCause}
+              acceptedAddRevision={acceptedAddRevision}
+              className="burger site-header__cart"
+              tabIndex={navTab}
+              onClick={openDrawer}
+            />
             <button
               ref={burgerRef}
               type="button"
-              className="burger"
-              tabIndex={ready ? 0 : -1}
+              className="burger site-header__menu-btn"
+              tabIndex={navTab}
               aria-expanded={menuOpen}
               aria-controls="menu"
               onClick={openMenu}
@@ -319,8 +634,11 @@ export function SiteHeader({
           data-lenis-prevent
           onMouseLeave={() => setMenuShifts(groupRef.current, null, "out")}
         >
-          {navItems.map((item, index) => {
-            const isCurrent = !item.external && item.href === currentPath;
+          {navItems
+            .filter((item) => item.action !== "cart")
+            .map((item, index) => {
+            const isCurrent =
+              !item.external && isDesktopNavCurrent(item, currentPath);
 
             return (
               <div
@@ -361,6 +679,14 @@ export function SiteHeader({
                         const chapterPath = normalizePath(item.href);
                         document.body.classList.remove("locked");
                         closeMenu();
+                        if (item.id === "home") {
+                          if (shopNavIntent(currentPath) === "scroll-shop") {
+                            scrollToShop();
+                            return;
+                          }
+                          router.push(item.href, { scroll: false });
+                          return;
+                        }
                         if (chapterPath !== currentPath) {
                           router.push(item.href, { scroll: true });
                         }
@@ -377,7 +703,7 @@ export function SiteHeader({
         </div>
         <div className="pre-row">
           <span className="lbl">@crosswithswag</span>
-          <span className="lbl">nothing owing</span>
+          <span className="lbl">owe nothing</span>
         </div>
       </div>
     </>

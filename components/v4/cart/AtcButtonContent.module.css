@@ -1,0 +1,92 @@
+.stack {
+  display: inline-grid;
+  justify-items: center;
+  align-items: center;
+}
+
+.idle,
+.success {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.idle {
+  display: inline-grid;
+  justify-items: center;
+  align-items: center;
+}
+
+.idleRest,
+.idleHover {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.success {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.idle,
+.stack[data-success="true"] .success {
+  opacity: 1;
+  filter: none;
+  visibility: visible;
+  /* The CSS minifier drops an identity `translate` next to `transform`; var() keeps it. */
+  translate: 0 calc(var(--text-swap-translate-y) * 0);
+  transform: none;
+  transition:
+    opacity var(--atc-morph-in-dur) var(--ease-out) var(--atc-morph-stagger),
+    filter var(--atc-morph-in-dur) var(--ease-out) var(--atc-morph-stagger),
+    translate var(--atc-morph-in-dur) var(--ease-out) var(--atc-morph-stagger),
+    transform var(--atc-morph-in-dur) var(--ease-out) var(--atc-morph-stagger),
+    visibility 0s linear 0s;
+}
+
+.success,
+.stack[data-success="true"] .idle {
+  opacity: 0;
+  filter: blur(var(--text-swap-blur));
+  visibility: hidden;
+  translate: 0 calc(var(--text-swap-translate-y) * -1);
+  transform: translateY(calc(var(--text-swap-translate-y) * 2));
+  transition:
+    opacity var(--atc-morph-out-dur) var(--ease-out),
+    filter var(--atc-morph-out-dur) var(--ease-out),
+    translate var(--atc-morph-out-dur) var(--ease-out),
+    transform 0s linear var(--atc-morph-out-dur),
+    visibility 0s linear var(--atc-morph-out-dur);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .idle,
+  .success,
+  .stack[data-success="true"] .idle,
+  .stack[data-success="true"] .success {
+    translate: 0 calc(var(--text-swap-translate-y) * 0);
+    transform: none;
+    filter: none;
+  }
+
+  .idle,
+  .stack[data-success="true"] .success {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 120ms var(--ease-out),
+      visibility 0s linear 0s;
+    /* Beats the site-wide reduced-motion 0.01ms so the confirmation still reads as a swap. */
+    transition-duration: 120ms, 0s !important;
+  }
+
+  .success,
+  .stack[data-success="true"] .idle {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 120ms var(--ease-out),
+      visibility 0s linear 120ms;
+    transition-duration: 120ms, 0s !important;
+  }
+}
