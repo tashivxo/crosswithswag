@@ -1,5 +1,7 @@
 package za.co.crosswithswag.api.infrastructure.mail;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -19,6 +21,7 @@ public class ResendMailPort implements MailPort {
 
 	private static final Logger log = LoggerFactory.getLogger(ResendMailPort.class);
 	static final Duration DEFAULT_RETRY_BACKOFF = ResendMailTimeouts.RETRY_BACKOFF;
+	private static final String WORDMARK_CLASSPATH = "/mail/swag-wordmark-black-on-sand.png";
 
 	private final RestClient client;
 	private final String from;
@@ -64,12 +67,21 @@ public class ResendMailPort implements MailPort {
 		body.put("to", List.of(message.to()));
 		body.put("subject", message.subject());
 		body.put("text", message.body());
+		String htmlBody = message.htmlBody();
+		if (htmlBody != null && !htmlBody.isBlank()) {
+			body.put("html", htmlBody);
+		}
+		List<Map<String, String>> attachments = new ArrayList<>();
 		if (message.attachmentCsv() != null && !message.attachmentCsv().isBlank()) {
-			List<Map<String, String>> attachments = new ArrayList<>();
 			attachments.add(Map.of(
 					"filename", "order.csv",
 					"content", Base64.getEncoder()
 							.encodeToString(message.attachmentCsv().getBytes(StandardCharsets.UTF_8))));
+		}
+		if (htmlBody != null && !htmlBody.isBlank()) {
+			attachments.add(wordmarkAttachment());
+		}
+		if (!attachments.isEmpty()) {
 			body.put("attachments", attachments);
 		}
 		client.post()
@@ -89,6 +101,26 @@ public class ResendMailPort implements MailPort {
 		} catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Interrupted during Resend retry backoff", ex);
+		}
+	}
+
+	private static Map<String, String> wordmarkAttachment() {
+		byte[] png = loadWordmarkPng();
+		Map<String, String> attachment = new LinkedHashMap<>();
+		attachment.put("filename", "swag-wordmark-black-on-sand.png");
+		attachment.put("content", Base64.getEncoder().encodeToString(png));
+		attachment.put("content_id", "swag-wordmark");
+		return attachment;
+	}
+
+	private static byte[] loadWordmarkPng() {
+		try (InputStream stream = ResendMailPort.class.getResourceAsStream(WORDMARK_CLASSPATH)) {
+			if (stream == null) {
+				throw new IllegalStateException("Missing classpath resource " + WORDMARK_CLASSPATH);
+			}
+			return stream.readAllBytes();
+		} catch (IOException ex) {
+			throw new IllegalStateException("Failed to read classpath resource " + WORDMARK_CLASSPATH, ex);
 		}
 	}
 

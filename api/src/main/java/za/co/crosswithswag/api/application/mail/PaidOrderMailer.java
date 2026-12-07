@@ -19,22 +19,30 @@ public class PaidOrderMailer {
 	}
 
 	public void sendPaidMails(Order order) {
-		sendOne(order, "buyer", order.email(), "SWAG order " + order.ref(), buyerBody(order), null);
-		sendOne(order, "orders", staffTo, "paid " + order.ref(), staffBody(order), csv(order));
+		sendOne(
+				order,
+				"buyer",
+				order.email(),
+				BuyerReceiptFormatter.subject(order),
+				BuyerReceiptFormatter.text(order),
+				null,
+				BuyerReceiptFormatter.html(order));
+		sendOne(order, "orders", staffTo, "paid " + order.ref(), staffBody(order), csv(order), null);
 	}
 
 	private void sendOne(
-			Order order, String recipientType, String to, String subject, String body, String attachmentCsv) {
+			Order order,
+			String recipientType,
+			String to,
+			String subject,
+			String body,
+			String attachmentCsv,
+			String htmlBody) {
 		try {
-			mailPort.send(new MailPort.MailMessage(to, subject, body, attachmentCsv));
+			mailPort.send(new MailPort.MailMessage(to, subject, body, attachmentCsv, htmlBody));
 		} catch (RuntimeException ex) {
 			log.error("paid order mail failed ref={} recipient={}", order.ref(), recipientType, ex);
 		}
-	}
-
-	static String buyerBody(Order order) {
-		return "we received payment for " + order.ref() + ".\n"
-				+ "made to order — we will write again when it ships.";
 	}
 
 	static String staffBody(Order order) {
