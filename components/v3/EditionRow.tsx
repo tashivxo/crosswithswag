@@ -2,11 +2,23 @@ import Link from "next/link";
 import type { Edition, EditionState } from "@/lib/editions";
 
 function StateChip({ state }: { state: EditionState }) {
-  const className = `state state--${state === "in-development" ? "dev" : state}`;
+  const className = `state state--${
+    state === "in-development" ? "dev" : state === "out-now" ? "live" : state
+  }`;
   const label =
-    state === "in-development" ? "in development" : state === "live" ? "live" : "closed";
+    state === "in-development"
+      ? "in development"
+      : state === "out-now"
+        ? "out now"
+        : state === "live"
+          ? "live"
+          : "closed";
 
   return <span className={className}>{label}</span>;
+}
+
+function isOpenEdition(state: EditionState) {
+  return state === "live" || state === "out-now";
 }
 
 export function EditionRow({
@@ -25,7 +37,7 @@ export function EditionRow({
     </>
   );
 
-  if (href && edition.state === "live") {
+  if (href && isOpenEdition(edition.state)) {
     return (
       <Link className="arow arow--open" href={href}>
         {content}
