@@ -1,4 +1,4 @@
-export type EditionState = "live" | "in-development" | "closed";
+export type EditionState = "live" | "out-now" | "in-development" | "closed";
 
 export interface Colourway {
   name: string;

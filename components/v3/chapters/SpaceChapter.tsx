@@ -35,7 +35,12 @@ function toEdition(row: (typeof spacePage.archive.rows)[number]): Edition {
     slug: row.name.toLowerCase().replace(/\s+/g, "-"),
     name: row.name,
     description: row.desc,
-    state: row.state === "CLOSED" ? "closed" : "in-development",
+    state:
+      row.state === "CLOSED"
+        ? "closed"
+        : row.state === "OUT NOW"
+          ? "out-now"
+          : "in-development",
   };
 }
 

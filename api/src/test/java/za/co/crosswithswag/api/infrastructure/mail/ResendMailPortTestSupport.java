@@ -3,6 +3,7 @@ package za.co.crosswithswag.api.infrastructure.mail;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +34,7 @@ public final class ResendMailPortTestSupport {
 
 		private final List<ResponseStep> steps = new ArrayList<>();
 		private final AtomicInteger requests = new AtomicInteger();
+		private final List<byte[]> requestBodies = new ArrayList<>();
 
 		public void thenStatus(HttpStatus status) {
 			steps.add(() -> new MockClientHttpResponse(new byte[0], status));
@@ -48,12 +50,20 @@ public final class ResendMailPortTestSupport {
 			return requests.get();
 		}
 
+		public List<String> requestBodiesUtf8() {
+			return requestBodies.stream()
+					.map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+					.toList();
+		}
+
 		@Override
 		public ClientHttpRequest createRequest(URI uri, HttpMethod httpMethod) {
 			int index = requests.getAndIncrement();
 			return new MockClientHttpRequest(httpMethod, uri) {
 				@Override
 				protected ClientHttpResponse executeInternal() throws IOException {
+					byte[] body = getBodyAsBytes();
+					requestBodies.add(body == null ? new byte[0] : body.clone());
 					return steps.get(index).execute();
 				}
 			};
