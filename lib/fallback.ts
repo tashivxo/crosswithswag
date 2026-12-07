@@ -1,6 +1,33 @@
 import { getPlaylistPageUrl, playlists as sitePlaylists } from "./playlists";
 import type { PlaylistSlug } from "./playlists";
 
+type Env = { SITE_DOWN_FALLBACK?: string };
+
+/**
+ * Emergency WhatsApp "site is down" page.
+ *
+ * Default OFF. Set `SITE_DOWN_FALLBACK=1` (server env, not NEXT_PUBLIC_)
+ * and restart. `proxy.ts` then rewrites every document route to `/site-down`.
+ * Leave unset on DEV / SIT / production unless explicitly enabled.
+ */
+export function siteDownFallbackEnabled(
+  env: Env = { SITE_DOWN_FALLBACK: process.env.SITE_DOWN_FALLBACK },
+): boolean {
+  return env.SITE_DOWN_FALLBACK === "1";
+}
+
+/** Paths the site-down rewrite must not intercept. */
+export function isSiteDownExemptPath(pathname: string): boolean {
+  if (pathname === "/site-down" || pathname.startsWith("/site-down/")) {
+    return true;
+  }
+  if (pathname === "/api" || pathname.startsWith("/api/")) return true;
+  if (pathname.startsWith("/_next/")) return true;
+  if (pathname.startsWith("/assets/")) return true;
+  const last = pathname.split("/").pop() ?? "";
+  return last.includes(".");
+}
+
 /** Flip to 503 (with Retry-After) once search engines should treat the site as down. */
 export const FALLBACK_STATUS: 200 | 503 = 200;
 export const FALLBACK_RETRY_AFTER_SECONDS = 3600;
@@ -88,6 +115,3 @@ export const fallbackPlaylists: FallbackPlaylist[] = [
     cover: coverFor("freefallwithswag"),
   },
 ];
-
-/** Every route except `/`, API routes, Next internals and files with an extension. */
-export const REDIRECT_SOURCE = "/:path((?!api(?:/|$)|_next(?:/|$)|assets(?:/|$)|[^/]*\\.[^/]*$).+)";

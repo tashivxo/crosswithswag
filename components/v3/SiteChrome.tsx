@@ -13,11 +13,23 @@ import {
   queueRouteScroll,
   restoreRouteScroll,
 } from "@/lib/home-scroll";
-import { hashRoutes, normalizePath } from "@/lib/sections.config";
+import {
+  hashRoutes,
+  normalizePath,
+  surfaceTone,
+  type SurfaceTone,
+} from "@/lib/sections.config";
 
 gsap.registerPlugin(ScrollTrigger);
 
-export function SiteChrome({ children }: { children: React.ReactNode }) {
+export function SiteChrome({
+  children,
+  tone,
+}: {
+  children: React.ReactNode;
+  /** Forces the surface (the 404 renders outside the gallery routes). */
+  tone?: SurfaceTone;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [ready, setReady] = useState(false);
@@ -80,10 +92,13 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
     router.replace(target, { scroll: false });
   }, [pathname, router]);
 
+  // V4 `/` pins `#home` while the mark flies (V3.3.3 dock length).
+  // Do not mount the Jotform coming-soon poster. Inner routes stay docked.
   const mode = normalizePath(pathname) === "/" ? "hero" : "docked";
+  const surface = tone ?? surfaceTone(pathname);
 
   return (
-    <main className="page-shell">
+    <main className="page-shell" data-surface={surface}>
       <a href="#content" className="skip-link">
         skip to content
       </a>

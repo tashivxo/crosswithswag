@@ -8,36 +8,62 @@ import nextConfig from "../next.config";
 import { FallbackPage } from "../components/fallback/FallbackPage";
 import {
   FALLBACK_STATUS,
-  REDIRECT_SOURCE,
   WHATSAPP_CATALOGUE_URL,
   fallbackPlaylists,
+  isSiteDownExemptPath,
+  siteDownFallbackEnabled,
 } from "../lib/fallback";
 
 const html = renderToStaticMarkup(createElement(FallbackPage));
 
-function matchesRedirect(path: string): boolean {
-  const re = new RegExp(
-    "^" + REDIRECT_SOURCE.replace("/:path(", "/(").replace(/\)\.\+\)$/, ").+)") + "$",
-  );
-  return re.test(path);
-}
+describe("opt-in flag", () => {
+  it("is off by default", () => {
+    expect(siteDownFallbackEnabled({})).toBe(false);
+    expect(siteDownFallbackEnabled({ SITE_DOWN_FALLBACK: "" })).toBe(false);
+    expect(siteDownFallbackEnabled({ SITE_DOWN_FALLBACK: "true" })).toBe(false);
+    expect(siteDownFallbackEnabled({ SITE_DOWN_FALLBACK: "0" })).toBe(false);
+  });
 
-describe("redirects", () => {
-  it("sends every other route to /", async () => {
-    const rules = await nextConfig.redirects!();
-    expect(rules).toHaveLength(1);
-    expect(rules[0].destination).toBe("/");
-    for (const p of ["/archive", "/current", "/contact", "/manifesto", "/playlists", "/a/b/c"]) {
-      expect(matchesRedirect(p), p).toBe(true);
-    }
+  it("is on only when SITE_DOWN_FALLBACK is 1", () => {
+    expect(siteDownFallbackEnabled({ SITE_DOWN_FALLBACK: "1" })).toBe(true);
   });
-  it("leaves /, api, assets and files alone", () => {
-    for (const p of ["/", "/api/waitlist", "/_next/static/x.js", "/assets/a.svg", "/favicon.ico"]) {
-      expect(matchesRedirect(p), p).toBe(false);
-    }
+
+  it("does not install a catch-all redirect in next.config", async () => {
+    expect(nextConfig.redirects).toBeUndefined();
   });
-  it("keeps status 200 for now", () => {
+
+  it("keeps status 200 until search engines should see 503", () => {
     expect(FALLBACK_STATUS).toBe(200);
+  });
+});
+
+describe("rewrite exemptions", () => {
+  it("rewrites gallery, product, cart and checkout paths", () => {
+    for (const p of [
+      "/",
+      "/archive",
+      "/current",
+      "/contact",
+      "/manifesto",
+      "/playlists",
+      "/cart",
+      "/checkout",
+      "/a/b/c",
+    ]) {
+      expect(isSiteDownExemptPath(p), p).toBe(false);
+    }
+  });
+
+  it("leaves api, assets, files and /site-down alone", () => {
+    for (const p of [
+      "/site-down",
+      "/api/waitlist",
+      "/_next/static/x.js",
+      "/assets/a.svg",
+      "/favicon.ico",
+    ]) {
+      expect(isSiteDownExemptPath(p), p).toBe(true);
+    }
   });
 });
 

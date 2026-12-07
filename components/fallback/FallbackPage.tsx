@@ -1,3 +1,4 @@
+import "@/app/fallback.css";
 import { PlaylistRow } from "@/components/fallback/PlaylistRow";
 import { SmoothScrollLink } from "@/components/fallback/SmoothScrollLink";
 import { WhatsAppButton } from "@/components/fallback/WhatsAppButton";
