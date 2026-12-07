@@ -1,10 +1,14 @@
 package za.co.crosswithswag.api.application.mail;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import za.co.crosswithswag.api.domain.order.Order;
 import za.co.crosswithswag.api.domain.order.OrderLine;
 import za.co.crosswithswag.api.domain.order.ShipMethod;
 
 public class PaidOrderMailer {
+
+	private static final Logger log = LoggerFactory.getLogger(PaidOrderMailer.class);
 
 	private final MailPort mailPort;
 	private final String staffTo;
@@ -15,16 +19,17 @@ public class PaidOrderMailer {
 	}
 
 	public void sendPaidMails(Order order) {
-		mailPort.send(new MailPort.MailMessage(
-				order.email(),
-				"SWAG order " + order.ref(),
-				buyerBody(order),
-				null));
-		mailPort.send(new MailPort.MailMessage(
-				staffTo,
-				"paid " + order.ref(),
-				staffBody(order),
-				csv(order)));
+		sendOne(order, "buyer", order.email(), "SWAG order " + order.ref(), buyerBody(order), null);
+		sendOne(order, "orders", staffTo, "paid " + order.ref(), staffBody(order), csv(order));
+	}
+
+	private void sendOne(
+			Order order, String recipientType, String to, String subject, String body, String attachmentCsv) {
+		try {
+			mailPort.send(new MailPort.MailMessage(to, subject, body, attachmentCsv));
+		} catch (RuntimeException ex) {
+			log.error("paid order mail failed ref={} recipient={}", order.ref(), recipientType, ex);
+		}
 	}
 
 	static String buyerBody(Order order) {

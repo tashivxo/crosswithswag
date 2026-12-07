@@ -88,7 +88,9 @@ public class PayfastItnService {
 			log.info("PayFast ITN late/ignored for ref={} status={}", ref, order.status());
 			return PaymentProvider.ItnVerdict.PAID;
 		}
-		order.markPaid(params.get("pf_payment_id"), params.toString(), Instant.now());
+		Instant now = Instant.now();
+		order.markPaid(params.get("pf_payment_id"), params.toString(), now);
+		order.markMailAttempted(now);
 		orderRepository.save(order);
 		schedulePaidMails(order);
 		log.info("PayFast ITN marked PAID ref={}", ref);
@@ -96,6 +98,8 @@ public class PayfastItnService {
 	}
 
 	private void schedulePaidMails(Order order) {
+		// Stay on the ITN request thread (after-commit, before the HTTP response).
+		// Do not defer past the response: a restart in that gap would drop the email.
 		if (TransactionSynchronizationManager.isSynchronizationActive()) {
 			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 				@Override

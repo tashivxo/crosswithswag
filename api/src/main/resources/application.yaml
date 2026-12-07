@@ -5,10 +5,17 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,info
   endpoint:
     health:
       show-details: never
+      group:
+        orderMail:
+          include: orderMail
+          show-details: always
+  info:
+    env:
+      enabled: false
 
 spring:
   application:

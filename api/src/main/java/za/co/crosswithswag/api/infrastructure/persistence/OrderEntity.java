@@ -71,6 +71,9 @@ public class OrderEntity {
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
 
+	@Column(name = "mail_attempted_at")
+	private Instant mailAttemptedAt;
+
 	@OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
 	private List<OrderLineEntity> lines = new ArrayList<>();
 
@@ -224,6 +227,14 @@ public class OrderEntity {
 
 	public void setUpdatedAt(Instant updatedAt) {
 		this.updatedAt = updatedAt;
+	}
+
+	public Instant getMailAttemptedAt() {
+		return mailAttemptedAt;
+	}
+
+	public void setMailAttemptedAt(Instant mailAttemptedAt) {
+		this.mailAttemptedAt = mailAttemptedAt;
 	}
 
 	public List<OrderLineEntity> getLines() {

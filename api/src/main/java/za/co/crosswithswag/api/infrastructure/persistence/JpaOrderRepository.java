@@ -67,6 +67,7 @@ public class JpaOrderRepository implements OrderRepository {
 		entity.setCreatedAt(order.createdAt());
 		entity.setUpdatedAt(order.updatedAt());
 		entity.setPayfastPaymentId(order.payfastPaymentId());
+		entity.setMailAttemptedAt(order.mailAttemptedAt());
 		if (order.payfastItnPayload() != null) {
 			entity.setPayfastItnPayload(order.payfastItnPayload());
 		}
@@ -118,6 +119,9 @@ public class JpaOrderRepository implements OrderRepository {
 				entity.getUpdatedAt());
 		if (order.status() == OrderStatus.PAID && entity.getPayfastPaymentId() != null) {
 			order.markPaid(entity.getPayfastPaymentId(), entity.getPayfastItnPayload(), entity.getUpdatedAt());
+		}
+		if (entity.getMailAttemptedAt() != null) {
+			order.restoreMailAttemptedAt(entity.getMailAttemptedAt());
 		}
 		return order;
 	}
