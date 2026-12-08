@@ -16,7 +16,7 @@ class BuyerReceiptFormatter {
 	private static final DateTimeFormatter PAID_AT =
 			DateTimeFormatter.ofPattern("d MMM uuuu, HH:mm", Locale.ENGLISH);
 	private static final String FONT_FAMILY =
-			"-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
+			"'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
 	private static final String CLOSER = """
 			made to order — we will write again when it ships.
 			questions or changes: support@crosswithswag.co.za""";
@@ -77,99 +77,125 @@ class BuyerReceiptFormatter {
 		ReceiptContent c = content(order);
 		String wordmarkCid = "cid:" + MailPort.WORDMARK_CONTENT_ID;
 		String rule = "border-top:1px solid #0A0A0A;";
+		String sectionLabel =
+				"font-size:11px;font-weight:500;letter-spacing:0.08em;color:#575D61;";
 		StringBuilder sb = new StringBuilder();
-		sb.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body ");
+		sb.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\">");
+		sb.append("<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;700&amp;display=swap\">");
+		sb.append("</head><body ");
 		sb.append("style=\"margin:0;padding:0;background-color:#D6D1C4;color:#0A0A0A;");
 		sb.append("font-family:").append(FONT_FAMILY).append(";\">");
 		sb.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\" ");
 		sb.append("style=\"background-color:#D6D1C4;\"><tr><td align=\"center\" style=\"padding:24px 16px;\">");
 		sb.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"600\" ");
 		sb.append("style=\"max-width:600px;width:600px;\">");
+		sb.append("<tr><td style=\"padding:48px 40px 56px;\">");
+		sb.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\">");
 
-		sb.append("<tr><td style=\"padding-bottom:24px;\">");
-		sb.append("<img src=\"").append(wordmarkCid).append("\" alt=\"swag.\" ");
-		sb.append("style=\"display:block;border:0;height:auto;\" /></td></tr>");
+		sb.append("<tr><td style=\"padding-bottom:69px;\">");
+		sb.append("<img src=\"").append(wordmarkCid).append("\" alt=\"swag.\" width=\"108\" ");
+		sb.append("style=\"display:block;border:0;width:108px;height:auto;\" /></td></tr>");
 
-		sb.append("<tr><td style=\"padding-bottom:16px;font-size:48px;font-weight:700;line-height:1;letter-spacing:-0.01em;\">");
+		sb.append("<tr><td style=\"padding-bottom:62px;font-size:56px;font-weight:700;line-height:1;letter-spacing:-0.04em;\">");
 		sb.append("RECEIVED<span style=\"color:#8C5E4A;\">.</span></td></tr>");
 
-		sb.append("<tr><td style=\"padding-bottom:16px;\">");
+		sb.append("<tr><td style=\"padding-bottom:28px;\">");
 		sb.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\">");
 		sb.append("<tr>");
-		sb.append("<td style=\"vertical-align:top;font-size:11px;font-weight:500;letter-spacing:0.12em;");
-		sb.append("text-transform:uppercase;\">ORDER<br />");
-		sb.append("<span style=\"font-size:14px;font-weight:700;letter-spacing:0;text-transform:none;\">");
-		sb.append(escape(c.ref())).append("</span></td>");
-		sb.append("<td align=\"right\" style=\"vertical-align:top;font-size:11px;font-weight:500;");
-		sb.append("letter-spacing:0.12em;text-transform:uppercase;\">PAID<br />");
-		sb.append("<span style=\"font-size:14px;font-weight:400;letter-spacing:0;text-transform:none;\">");
-		sb.append(escape(c.paidAt())).append("</span></td>");
+		appendMetaCell(sb, "ORDER", escape(c.ref()), true);
+		appendMetaCell(sb, "PAID", escape(c.paidAt()), false);
 		sb.append("</tr></table></td></tr>");
 
-		sb.append("<tr><td style=\"").append(rule).append("padding-top:16px;padding-bottom:8px;");
-		sb.append("font-size:11px;font-weight:500;letter-spacing:0.08em;\">[ 01 — ORDER ]</td></tr>");
+		sb.append("<tr><td style=\"").append(rule).append("padding-top:20px;padding-bottom:24px;");
+		sb.append(sectionLabel).append("\">[ 01 — ORDER ]</td></tr>");
 
-		for (ReceiptLine line : c.lines()) {
-			sb.append("<tr><td style=\"padding:12px 0 4px;\">");
+		List<ReceiptLine> lines = c.lines();
+		for (int i = 0; i < lines.size(); i++) {
+			ReceiptLine line = lines.get(i);
+			boolean lastLine = i == lines.size() - 1;
+			sb.append("<tr><td style=\"padding:4px 0;\">");
 			sb.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\">");
 			sb.append("<tr>");
-			sb.append("<td style=\"font-size:14px;font-weight:700;text-transform:uppercase;\">");
+			sb.append("<td style=\"font-size:18px;font-weight:700;text-transform:uppercase;\">");
 			sb.append(escape(line.nameUpper())).append("</td>");
-			sb.append("<td align=\"right\" style=\"font-size:14px;font-weight:700;\">");
+			sb.append("<td align=\"right\" style=\"font-size:18px;font-weight:700;\">");
 			sb.append(escape(line.lineTotal())).append("</td>");
 			sb.append("</tr></table></td></tr>");
-			sb.append("<tr><td style=\"padding:0 0 12px;font-size:13px;line-height:1.5;color:#575D61;\">");
+			sb.append("<tr><td style=\"padding:4px 0 ");
+			sb.append(lastLine ? "48px" : "16px");
+			sb.append(";font-size:14px;line-height:1.45;color:#575D61;\">");
 			sb.append(escape(line.detail())).append("</td></tr>");
 		}
 
-		sb.append("<tr><td style=\"").append(rule).append("padding-top:12px;\">");
+		sb.append("<tr><td style=\"padding-top:0;\">");
 		sb.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\">");
 		appendMoneyRow(sb, "subtotal", c.subtotal(), false, false);
 		appendMoneyRow(sb, "delivery · " + c.shipMethodLabel(), c.shipping(), false, false);
 		appendMoneyRow(sb, "TOTAL · " + c.currency(), c.total(), true, true);
 		sb.append("</table></td></tr>");
 
-		sb.append("<tr><td style=\"").append(rule).append("padding-top:16px;padding-bottom:8px;");
-		sb.append("font-size:11px;font-weight:500;letter-spacing:0.08em;\">[ 02 — DELIVERY ]</td></tr>");
-		sb.append("<tr><td style=\"padding-bottom:8px;font-size:14px;font-weight:700;\">");
+		sb.append("<tr><td style=\"").append(rule).append("padding-top:40px;padding-bottom:24px;");
+		sb.append(sectionLabel).append("\">[ 02 — DELIVERY ]</td></tr>");
+		sb.append("<tr><td style=\"padding:8px 0 10px;font-size:18px;font-weight:700;color:#0A0A0A;\">");
 		sb.append(escape(c.shipMethodLabel())).append("</td></tr>");
-		for (String shippingLine : c.shippingLines()) {
-			sb.append("<tr><td style=\"padding:0 0 6px;font-size:13px;line-height:1.5;color:#575D61;\">");
-			sb.append(escapeMultiline(shippingLine)).append("</td></tr>");
+		List<String> shippingLines = c.shippingLines();
+		for (int i = 0; i < shippingLines.size(); i++) {
+			boolean last = i == shippingLines.size() - 1;
+			sb.append("<tr><td style=\"padding:0 0 ");
+			sb.append(last ? "24px" : "6px");
+			sb.append(";font-size:15px;line-height:1.45;color:#0A0A0A;\">");
+			sb.append(escapeMultiline(shippingLines.get(i))).append("</td></tr>");
 		}
 
-		sb.append("<tr><td style=\"").append(rule).append("padding-top:20px;font-size:15px;line-height:1.6;\">");
+		sb.append("<tr><td style=\"").append(rule).append("padding-top:28px;font-size:18px;line-height:1.4;font-weight:400;\">");
 		sb.append("made to order — we will write again when it ships.</td></tr>");
-		sb.append("<tr><td style=\"padding:8px 0 24px;font-size:14px;line-height:1.6;\">");
+		sb.append("<tr><td style=\"padding:12px 0 48px;font-size:14px;line-height:1.5;color:#575D61;\">");
 		sb.append("questions or changes: ");
-		sb.append("<a href=\"mailto:support@crosswithswag.co.za\" style=\"color:#0A0A0A;\">");
+		sb.append("<a href=\"mailto:support@crosswithswag.co.za\" style=\"color:#575D61;text-decoration:underline;\">");
 		sb.append("support@crosswithswag.co.za</a></td></tr>");
 
-		sb.append("<tr><td style=\"").append(rule).append("padding-top:16px;font-size:12px;line-height:1.6;");
-		sb.append("color:#575D61;\">").append(escape(FOOTER_LINE_1)).append("<br />");
+		sb.append("<tr><td style=\"font-size:12px;line-height:1.6;color:#575D61;\">");
+		sb.append(escape(FOOTER_LINE_1)).append("<br />");
 		sb.append(escape(FOOTER_LINE_2)).append("</td></tr>");
 
-		sb.append("</table></td></tr></table></body></html>");
+		sb.append("</table></td></tr></table></td></tr></table></body></html>");
 		return sb.toString();
+	}
+
+	private static void appendMetaCell(StringBuilder sb, String label, String value, boolean valueBold) {
+		sb.append("<td width=\"50%\" valign=\"top\" style=\"vertical-align:top;width:50%;\">");
+		sb.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">");
+		sb.append("<tr><td style=\"font-size:11px;font-weight:500;letter-spacing:0.14em;");
+		sb.append("text-transform:uppercase;color:#575D61;\">");
+		sb.append(escape(label)).append("</td></tr>");
+		sb.append("<tr><td style=\"padding-top:8px;font-size:15px;font-weight:");
+		sb.append(valueBold ? "700" : "400");
+		sb.append(";letter-spacing:0;color:#0A0A0A;\">");
+		sb.append(value).append("</td></tr>");
+		sb.append("</table></td>");
 	}
 
 	private static void appendMoneyRow(
 			StringBuilder sb, String label, String amount, boolean totalRow, boolean boldAmount) {
 		sb.append("<tr>");
-		sb.append("<td style=\"padding:6px 0;font-size:");
-		sb.append(totalRow ? "12px" : "14px");
+		sb.append("<td style=\"padding:");
+		sb.append(totalRow ? "24px 0 0" : "4px 0");
+		sb.append(";font-size:");
+		sb.append(totalRow ? "11px" : "15px");
 		sb.append(";font-weight:").append(totalRow ? "500" : "400").append(";");
 		if (totalRow) {
 			sb.append("letter-spacing:0.12em;text-transform:uppercase;vertical-align:bottom;");
 		}
 		sb.append("\">");
 		sb.append(escape(label)).append("</td>");
-		sb.append("<td align=\"right\" style=\"padding:6px 0;");
+		sb.append("<td align=\"right\" style=\"padding:");
+		sb.append(totalRow ? "24px 0 0" : "4px 0");
+		sb.append(";");
 		if (totalRow) {
 			sb.append("vertical-align:bottom;line-height:1;");
 		}
 		sb.append("font-size:");
-		sb.append(totalRow ? "32px" : "14px");
+		sb.append(totalRow ? "32px" : "15px");
 		sb.append(";font-weight:").append(boldAmount ? "700" : "400").append(";\">");
 		sb.append(escape(amount)).append("</td>");
 		sb.append("</tr>");
@@ -224,8 +250,16 @@ class BuyerReceiptFormatter {
 
 	private static List<String> doorExtras(Order order) {
 		List<String> lines = new ArrayList<>();
-		if (order.addressText() != null && !order.addressText().isBlank()) {
-			lines.add(order.addressText());
+		if (order.addressText() == null || order.addressText().isBlank()) {
+			return lines;
+		}
+		String raw = order.addressText().trim();
+		int comma = raw.indexOf(',');
+		if (comma > 0 && comma < raw.length() - 1) {
+			lines.add(raw.substring(0, comma).trim());
+			lines.add(raw.substring(comma + 1).trim());
+		} else {
+			lines.add(raw);
 		}
 		return lines;
 	}
