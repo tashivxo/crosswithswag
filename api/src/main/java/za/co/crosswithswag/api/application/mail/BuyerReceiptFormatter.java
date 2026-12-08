@@ -90,7 +90,7 @@ class BuyerReceiptFormatter {
 		sb.append("<img src=\"").append(wordmarkCid).append("\" alt=\"swag.\" ");
 		sb.append("style=\"display:block;border:0;height:auto;\" /></td></tr>");
 
-		sb.append("<tr><td style=\"padding-bottom:16px;font-size:28px;font-weight:700;letter-spacing:0.02em;\">");
+		sb.append("<tr><td style=\"padding-bottom:16px;font-size:48px;font-weight:700;line-height:1;letter-spacing:-0.01em;\">");
 		sb.append("RECEIVED<span style=\"color:#8C5E4A;\">.</span></td></tr>");
 
 		sb.append("<tr><td style=\"padding-bottom:16px;\">");
@@ -158,10 +158,18 @@ class BuyerReceiptFormatter {
 		sb.append("<tr>");
 		sb.append("<td style=\"padding:6px 0;font-size:");
 		sb.append(totalRow ? "12px" : "14px");
-		sb.append(";font-weight:").append(totalRow ? "500" : "400").append(";\">");
+		sb.append(";font-weight:").append(totalRow ? "500" : "400").append(";");
+		if (totalRow) {
+			sb.append("letter-spacing:0.12em;text-transform:uppercase;vertical-align:bottom;");
+		}
+		sb.append("\">");
 		sb.append(escape(label)).append("</td>");
-		sb.append("<td align=\"right\" style=\"padding:6px 0;font-size:");
-		sb.append(totalRow ? "18px" : "14px");
+		sb.append("<td align=\"right\" style=\"padding:6px 0;");
+		if (totalRow) {
+			sb.append("vertical-align:bottom;line-height:1;");
+		}
+		sb.append("font-size:");
+		sb.append(totalRow ? "32px" : "14px");
 		sb.append(";font-weight:").append(boldAmount ? "700" : "400").append(";\">");
 		sb.append(escape(amount)).append("</td>");
 		sb.append("</tr>");
