@@ -167,6 +167,28 @@ class BuyerReceiptFormatterTest {
 	}
 
 	@Test
+	void htmlHeadingAndTotalAmountUseMockTypeScale() {
+		Order order = order(
+				ShipMethod.PAXI_COLLECT,
+				"PEP1",
+				"Sea Point",
+				"Main Rd",
+				null,
+				10_000,
+				6_000,
+				16_000,
+				List.of(new OrderLine("express-dispatch-black", "M", 1, 35_000, "PRODUCT EXPRESS", "black")),
+				Instant.parse("2026-12-07T18:55:00Z"));
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(html).containsPattern(
+				"<td[^>]*font-size:48px;[^>]*font-weight:700;[^>]*line-height:1;[^>]*>RECEIVED<span");
+		assertThat(html).containsPattern("<td[^>]*font-size:32px;[^>]*font-weight:700;[^>]*>R160\\.00</td>");
+		assertThat(html).containsPattern("<td[^>]*font-size:12px;[^>]*>TOTAL · ZAR</td>");
+		assertThat(html).containsPattern("<td[^>]*font-size:14px;font-weight:400;[^>]*>R100\\.00</td>");
+		assertThat(html).containsPattern("<td[^>]*font-size:14px;font-weight:400;[^>]*>R60\\.00</td>");
+	}
+
+	@Test
 	void textPaxiCollectAndEconomyShowSlaAndPaxiFields() {
 		Order economy = order(
 				ShipMethod.PAXI_ECONOMY,
