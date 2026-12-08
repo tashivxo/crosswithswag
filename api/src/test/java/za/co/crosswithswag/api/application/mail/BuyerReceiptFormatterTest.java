@@ -188,7 +188,9 @@ class BuyerReceiptFormatterTest {
 		assertThat(html).containsPattern("<td[^>]*font-size:15px;font-weight:400;[^>]*>R60\\.00</td>");
 		assertThat(html).contains("width:108px");
 		assertThat(html).contains("padding:48px 40px 56px");
-		assertThat(html).contains("font-size:18px;font-weight:700;text-transform:uppercase");
+		assertThat(html).contains("font-size:18px;font-weight:500;text-transform:uppercase");
+		assertThat(html).contains("padding-bottom:40px;font-size:56px");
+		assertThat(html).contains("padding-top:0;padding-bottom:48px");
 	}
 
 	@Test
@@ -323,9 +325,9 @@ class BuyerReceiptFormatterTest {
 		String htmlLower = html.toLowerCase();
 		assertThat(html).contains("#D6D1C4");
 		assertThat(html).contains("#0A0A0A");
-		assertThat(html).contains("Instrument Sans");
-		assertThat(html).contains("fonts.googleapis.com");
 		assertThat(html).contains("Helvetica");
+		assertThat(html).doesNotContain("Instrument Sans");
+		assertThat(html).doesNotContain("fonts.googleapis.com");
 		assertThat(html).contains("Arial");
 		assertThat(html).containsIgnoringCase("<table");
 		assertThat(html).satisfiesAnyOf(

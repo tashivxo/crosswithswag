@@ -16,7 +16,7 @@ class BuyerReceiptFormatter {
 	private static final DateTimeFormatter PAID_AT =
 			DateTimeFormatter.ofPattern("d MMM uuuu, HH:mm", Locale.ENGLISH);
 	private static final String FONT_FAMILY =
-			"'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
+			"-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
 	private static final String CLOSER = """
 			made to order — we will write again when it ships.
 			questions or changes: support@crosswithswag.co.za""";
@@ -80,9 +80,7 @@ class BuyerReceiptFormatter {
 		String sectionLabel =
 				"font-size:11px;font-weight:500;letter-spacing:0.08em;color:#575D61;";
 		StringBuilder sb = new StringBuilder();
-		sb.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\">");
-		sb.append("<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;700&amp;display=swap\">");
-		sb.append("</head><body ");
+		sb.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body ");
 		sb.append("style=\"margin:0;padding:0;background-color:#D6D1C4;color:#0A0A0A;");
 		sb.append("font-family:").append(FONT_FAMILY).append(";\">");
 		sb.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\" ");
@@ -96,7 +94,7 @@ class BuyerReceiptFormatter {
 		sb.append("<img src=\"").append(wordmarkCid).append("\" alt=\"swag.\" width=\"108\" ");
 		sb.append("style=\"display:block;border:0;width:108px;height:auto;\" /></td></tr>");
 
-		sb.append("<tr><td style=\"padding-bottom:62px;font-size:56px;font-weight:700;line-height:1;letter-spacing:-0.04em;\">");
+		sb.append("<tr><td style=\"padding-bottom:40px;font-size:56px;font-weight:700;line-height:1;letter-spacing:-0.04em;\">");
 		sb.append("RECEIVED<span style=\"color:#8C5E4A;\">.</span></td></tr>");
 
 		sb.append("<tr><td style=\"padding-bottom:28px;\">");
@@ -116,7 +114,7 @@ class BuyerReceiptFormatter {
 			sb.append("<tr><td style=\"padding:4px 0;\">");
 			sb.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\">");
 			sb.append("<tr>");
-			sb.append("<td style=\"font-size:18px;font-weight:700;text-transform:uppercase;\">");
+			sb.append("<td style=\"font-size:18px;font-weight:500;text-transform:uppercase;\">");
 			sb.append(escape(line.nameUpper())).append("</td>");
 			sb.append("<td align=\"right\" style=\"font-size:18px;font-weight:700;\">");
 			sb.append(escape(line.lineTotal())).append("</td>");
@@ -127,7 +125,7 @@ class BuyerReceiptFormatter {
 			sb.append(escape(line.detail())).append("</td></tr>");
 		}
 
-		sb.append("<tr><td style=\"padding-top:0;\">");
+		sb.append("<tr><td style=\"padding-top:0;padding-bottom:48px;\">");
 		sb.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\">");
 		appendMoneyRow(sb, "subtotal", c.subtotal(), false, false);
 		appendMoneyRow(sb, "delivery · " + c.shipMethodLabel(), c.shipping(), false, false);
@@ -169,7 +167,7 @@ class BuyerReceiptFormatter {
 		sb.append("text-transform:uppercase;color:#575D61;\">");
 		sb.append(escape(label)).append("</td></tr>");
 		sb.append("<tr><td style=\"padding-top:8px;font-size:15px;font-weight:");
-		sb.append(valueBold ? "700" : "400");
+		sb.append(valueBold ? "500" : "400");
 		sb.append(";letter-spacing:0;color:#0A0A0A;\">");
 		sb.append(value).append("</td></tr>");
 		sb.append("</table></td>");
