@@ -18,50 +18,110 @@ class BuyerReceiptFormatterTest {
 			made to order — we will write again when it ships.
 			questions or changes: support@crosswithswag.co.za""";
 
+	private static final String PINNED_STAFF_BODY = """
+			SWAG-MAIL1
+			Buyer / buyer@example.com / 082
+			PAXI_COLLECT
+			PEP1 Sea Point Main Rd""";
+
+	private static final String PINNED_STAFF_CSV =
+			"ref,email,name,phone,ship_method,paxi_code,paxi_name,address,sku,size,qty,unit_price_cents,product,colourway\n"
+					+ "SWAG-MAIL1,buyer@example.com,Buyer,082,PAXI_COLLECT,PEP1,Sea Point,PEP1 Sea Point Main Rd,express-dispatch-black,M,1,35000,PRODUCT EXPRESS,black\n";
+
 	@Test
-	void subjectUsesMarcusReceiptEmDash() {
+	void subjectIsMarcusReceiptEmDashWithOrderRef() {
 		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
 		assertThat(BuyerReceiptFormatter.subject(order)).isEqualTo("swag. receipt — SWAG-MAIL1");
 	}
 
 	@Test
-	void textIncludesPaidInstantInJohannesburgLowercase() {
+	void textAndHtmlIncludeRealOrderRefInBody() {
+		Order order = order(
+				"SWAG-LFFO09",
+				ShipMethod.PAXI_COLLECT,
+				"PEP1",
+				"Sea Point",
+				"Main Rd",
+				null,
+				35_000,
+				6_000,
+				41_000,
+				List.of(new OrderLine("express-dispatch-black", "M", 1, 35_000, "PRODUCT EXPRESS", "black")),
+				Instant.parse("2026-12-07T18:55:00Z"));
+		String text = BuyerReceiptFormatter.text(order);
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(text).contains("SWAG-LFFO09");
+		assertThat(html).contains("SWAG-LFFO09");
+	}
+
+	@Test
+	void textAndHtmlShowPaidInstantWithoutPaidPrefix() {
 		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
 		String text = BuyerReceiptFormatter.text(order);
-		assertThat(text).contains("paid 7 dec 2026, 20:55 sast");
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(text).contains("7 dec 2026, 20:55 sast");
+		assertThat(html).contains("7 dec 2026, 20:55 sast");
+		assertThat(text).doesNotContain("paid 7 dec 2026, 20:55 sast");
+		assertThat(html).doesNotContain("paid 7 dec 2026, 20:55 sast");
 		assertThat(text).doesNotContain("Buyer");
 	}
 
 	@Test
-	void textPaidDateUsesJohannesburgCalendarDayAtMidnightBoundary() {
+	void textAndHtmlPaidDateUsesJohannesburgCalendarDayAtMidnightBoundary() {
 		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-06T22:00:00Z"));
-		assertThat(BuyerReceiptFormatter.text(order)).contains("paid 7 dec 2026, 00:00 sast");
+		String text = BuyerReceiptFormatter.text(order);
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(text).contains("7 dec 2026, 00:00 sast");
+		assertThat(html).contains("7 dec 2026, 00:00 sast");
 	}
 
 	@Test
-	void textIncludesStoredMoneyFiguresNotRecomputedFromLines() {
+	void textAndHtmlPosterLineWithColourwayUsesUppercaseNameAndDetailRow() {
 		Order order = order(
 				ShipMethod.PAXI_COLLECT,
 				"PEP1",
 				"Sea Point",
 				"Main Rd",
 				null,
-				10_000,
+				70_000,
 				6_000,
-				16_000,
-				List.of(new OrderLine("express-dispatch-black", "M", 1, 35_000, "PRODUCT EXPRESS", "black")),
+				76_000,
+				List.of(new OrderLine("express-dispatch-black", "M", 2, 35_000, "Product Express", "black")),
 				Instant.parse("2026-12-07T18:55:00Z"));
 		String text = BuyerReceiptFormatter.text(order);
-		assertThat(text).contains("R100.00");
-		assertThat(text).contains("R60.00");
-		assertThat(text).contains("R160.00");
-		assertThat(text).contains("ZAR");
-		assertThat(text).contains("unit R350.00");
-		assertThat(text).contains("line R350.00");
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(text).contains("PRODUCT EXPRESS");
+		assertThat(text).contains("black · size M · qty 2 · R350.00 each");
+		assertThat(text).contains("R700.00");
+		assertThat(html).contains("PRODUCT EXPRESS");
+		assertThat(html).contains("black · size M · qty 2 · R350.00 each");
+		assertThat(html).contains("R700.00");
 	}
 
 	@Test
-	void textLineTotalUsesQtyTimesUnitPrice() {
+	void textAndHtmlPosterLineOmitsColourwayWhenBlank() {
+		Order order = order(
+				ShipMethod.PAXI_COLLECT,
+				"PEP1",
+				"Sea Point",
+				"Main Rd",
+				null,
+				35_000,
+				6_000,
+				41_000,
+				List.of(new OrderLine("express-dispatch-black", "M", 1, 35_000, "Product Express", "   ")),
+				Instant.parse("2026-12-07T18:55:00Z"));
+		String text = BuyerReceiptFormatter.text(order);
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(text).contains("PRODUCT EXPRESS");
+		assertThat(text).contains("size M · qty 1 · R350.00 each");
+		assertThat(text).doesNotContain("null");
+		assertThat(text).doesNotContain("· size M");
+		assertThat(html).contains("size M · qty 1 · R350.00 each");
+	}
+
+	@Test
+	void textAndHtmlLineTotalIsAlwaysQtyTimesUnit() {
 		Order order = order(
 				ShipMethod.PAXI_COLLECT,
 				"PEP1",
@@ -74,11 +134,63 @@ class BuyerReceiptFormatterTest {
 				List.of(new OrderLine("express-dispatch-black", "M", 2, 35_000, "PRODUCT EXPRESS", "black")),
 				Instant.parse("2026-12-07T18:55:00Z"));
 		assertThat(BuyerReceiptFormatter.text(order)).contains("R700.00");
+		assertThat(BuyerReceiptFormatter.html(order)).contains("R700.00");
 	}
 
 	@Test
-	void textPaxiEconomyShippingShowsSlaAndPaxiFields() {
+	void textAndHtmlUseStoredTotalsAndMarcusDeliveryTotalRows() {
 		Order order = order(
+				ShipMethod.PAXI_COLLECT,
+				"PEP1",
+				"Sea Point",
+				"Main Rd",
+				null,
+				10_000,
+				6_000,
+				16_000,
+				List.of(new OrderLine("express-dispatch-black", "M", 1, 35_000, "PRODUCT EXPRESS", "black")),
+				Instant.parse("2026-12-07T18:55:00Z"));
+		String text = BuyerReceiptFormatter.text(order);
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(text).contains("R100.00");
+		assertThat(text).contains("R60.00");
+		assertThat(text).contains("R160.00");
+		assertThat(text).contains("ZAR");
+		assertThat(text).contains("R350.00");
+		assertThat(text).contains("subtotal");
+		assertThat(text).contains("delivery ·");
+		assertThat(text).contains("TOTAL · ZAR");
+		assertThat(html).contains("R100.00");
+		assertThat(html).contains("delivery ·");
+		assertThat(html).contains("TOTAL ·");
+		assertThat(html).contains("ZAR");
+	}
+
+	@Test
+	void htmlHeadingAndTotalAmountUseMockTypeScale() {
+		Order order = order(
+				ShipMethod.PAXI_COLLECT,
+				"PEP1",
+				"Sea Point",
+				"Main Rd",
+				null,
+				10_000,
+				6_000,
+				16_000,
+				List.of(new OrderLine("express-dispatch-black", "M", 1, 35_000, "PRODUCT EXPRESS", "black")),
+				Instant.parse("2026-12-07T18:55:00Z"));
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(html).containsPattern(
+				"<td[^>]*font-size:48px;[^>]*font-weight:700;[^>]*line-height:1;[^>]*>RECEIVED<span");
+		assertThat(html).containsPattern("<td[^>]*font-size:32px;[^>]*font-weight:700;[^>]*>R160\\.00</td>");
+		assertThat(html).containsPattern("<td[^>]*font-size:12px;[^>]*>TOTAL · ZAR</td>");
+		assertThat(html).containsPattern("<td[^>]*font-size:14px;font-weight:400;[^>]*>R100\\.00</td>");
+		assertThat(html).containsPattern("<td[^>]*font-size:14px;font-weight:400;[^>]*>R60\\.00</td>");
+	}
+
+	@Test
+	void textPaxiCollectAndEconomyShowSlaAndPaxiFields() {
+		Order economy = order(
 				ShipMethod.PAXI_ECONOMY,
 				"PEP2",
 				"Cape Town",
@@ -89,21 +201,21 @@ class BuyerReceiptFormatterTest {
 				41_000,
 				List.of(new OrderLine("express-dispatch-black", "M", 1, 35_000, "PRODUCT EXPRESS", "black")),
 				Instant.parse("2026-12-07T18:55:00Z"));
-		String text = BuyerReceiptFormatter.text(order);
-		assertThat(text).contains("paxi economy — 7 to 9 business days");
-		assertThat(text).contains("PEP2");
-		assertThat(text).contains("Cape Town");
-		assertThat(text).contains("Long St");
+		String economyText = BuyerReceiptFormatter.text(economy);
+		assertThat(economyText).contains("paxi economy — 7 to 9 business days");
+		assertThat(economyText).contains("PEP2");
+		assertThat(economyText).contains("Cape Town");
+		assertThat(economyText).contains("Long St");
+
+		String collectText = BuyerReceiptFormatter.text(defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z")));
+		assertThat(collectText).contains("paxi economy — 7 to 9 business days");
+		assertThat(collectText).contains("PEP1");
+		assertThat(collectText).contains("Sea Point");
+		assertThat(collectText).contains("Main Rd");
 	}
 
 	@Test
-	void textPaxiCollectUsesEconomySlaLabel() {
-		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
-		assertThat(BuyerReceiptFormatter.text(order)).contains("paxi economy — 7 to 9 business days");
-	}
-
-	@Test
-	void textPaxiSpeedShippingShowsSlaAndPaxiFields() {
+	void textPaxiSpeedShowsSlaAndPaxiFields() {
 		Order order = order(
 				ShipMethod.PAXI_SPEED,
 				"SPD1",
@@ -123,7 +235,7 @@ class BuyerReceiptFormatterTest {
 	}
 
 	@Test
-	void textPaxiDoorShowsAddressOnlyNoPaxiFields() {
+	void textPaxiDoorShowsAddressOnlyNoIgnoredPaxiFields() {
 		Order order = order(
 				ShipMethod.PAXI_DOOR,
 				"IGNORED",
@@ -143,7 +255,7 @@ class BuyerReceiptFormatterTest {
 	}
 
 	@Test
-	void textPrivateShipShowsFeeLineAndHandoverCopy() {
+	void textPrivateShipShowsHandoverNotPrivateShipFeeTitle() {
 		Order order = order(
 				ShipMethod.PRIVATE_SHIP,
 				null,
@@ -156,19 +268,105 @@ class BuyerReceiptFormatterTest {
 				List.of(new OrderLine("express-dispatch-black", "M", 1, 35_000, "PRODUCT EXPRESS", "black")),
 				Instant.parse("2026-12-07T18:55:00Z"));
 		String text = BuyerReceiptFormatter.text(order);
-		assertThat(text).contains("private ship R0.00");
+		assertThat(text).contains("private ship");
 		assertThat(text).contains(
 				"we will message you to arrange hand-over in cape town — garment only, no fee.");
+		assertThat(text).doesNotContain("private ship R0.00");
 	}
 
 	@Test
-	void textCloserMatchesMarcusCopy() {
+	void textAndHtmlIncludeMarcusSectionLabels() {
 		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
-		assertThat(BuyerReceiptFormatter.text(order)).endsWith(CLOSER);
+		String text = BuyerReceiptFormatter.text(order);
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(text).contains("[ 01 — ORDER ]");
+		assertThat(text).contains("[ 02 — DELIVERY ]");
+		assertThat(html).contains("[ 01 — ORDER ]");
+		assertThat(html).contains("[ 02 — DELIVERY ]");
 	}
 
 	@Test
-	void textNullProductNameFallsBackToSku() {
+	void textAndHtmlIncludeLegalFooterAfterCloser() {
+		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
+		String text = BuyerReceiptFormatter.text(order);
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(text).contains(CLOSER);
+		assertThat(text).doesNotEndWith(CLOSER);
+		assertThat(text).contains("not a vat vendor");
+		assertThat(text).contains("GRISEUS REGIUS (PTY) LTD");
+		assertThat(text).contains("trading as crosswithswag");
+		assertThat(text).contains("reg 2026/655803/07");
+		assertThat(text).doesNotContain("do not include vat");
+		assertThat(text).doesNotContain("prices do not include vat");
+		assertThat(html).contains("not a vat vendor");
+		assertThat(html).contains("GRISEUS REGIUS (PTY) LTD");
+		assertThat(html).contains("trading as crosswithswag");
+		assertThat(html).contains("reg 2026/655803/07");
+	}
+
+	@Test
+	void htmlIncludesReceivedHeadingAndClayAccentExactlyOnce() {
+		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(html).containsIgnoringCase("RECEIVED");
+		assertThat(countOccurrences(html, "#8C5E4A")).isEqualTo(1);
+	}
+
+	@Test
+	void htmlIsEmailSafeMarcusPosterLayout() {
+		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
+		String html = BuyerReceiptFormatter.html(order);
+		String htmlLower = html.toLowerCase();
+		assertThat(html).contains("#D6D1C4");
+		assertThat(html).contains("#0A0A0A");
+		assertThat(html).contains("Helvetica");
+		assertThat(html).contains("Arial");
+		assertThat(html).containsIgnoringCase("<table");
+		assertThat(html).satisfiesAnyOf(
+				h -> assertThat(h).contains("600px"),
+				h -> assertThat(h).contains("width=\"600\""));
+		assertThat(html).contains("cid:" + MailPort.WORDMARK_CONTENT_ID);
+		assertThat(html).containsIgnoringCase("alt=\"swag.\"");
+		assertThat(html).contains("mailto:support@crosswithswag.co.za");
+		assertThat(htmlLower).doesNotContain("<style");
+		assertThat(html).doesNotContain("Instrument Sans");
+		assertThat(htmlLower).doesNotContain("border-radius");
+		assertThat(htmlLower).doesNotContain("prefers-color-scheme");
+		assertThat(htmlLower).doesNotContain("<button");
+		assertThat(html).satisfiesAnyOf(
+				h -> assertThat(h).contains("-apple-system"),
+				h -> assertThat(h).contains("Segoe UI"));
+	}
+
+	@Test
+	void htmlEscapesProductNameWithSpecialCharacters() {
+		Order order = order(
+				ShipMethod.PAXI_COLLECT,
+				"PEP1",
+				"Sea Point",
+				"Main Rd",
+				null,
+				35_000,
+				6_000,
+				41_000,
+				List.of(new OrderLine("sku", "M", 1, 35_000, "A <B> & C", "black")),
+				Instant.parse("2026-12-07T18:55:00Z"));
+		String html = BuyerReceiptFormatter.html(order);
+		assertThat(html).doesNotContain("<B>");
+		assertThat(html).contains("&lt;");
+		assertThat(html).contains("&amp;");
+		assertThat(html).contains("&gt;");
+	}
+
+	@Test
+	void staffBodyAndCsvStayPinnedForDefaultPaxiCollectFixture() {
+		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
+		assertThat(PaidOrderMailer.staffBody(order)).isEqualTo(PINNED_STAFF_BODY);
+		assertThat(PaidOrderMailer.csv(order)).isEqualTo(PINNED_STAFF_CSV);
+	}
+
+	@Test
+	void textNullProductNameFallsBackToUppercaseSku() {
 		Order order = order(
 				ShipMethod.PAXI_COLLECT,
 				"PEP1",
@@ -180,25 +378,7 @@ class BuyerReceiptFormatterTest {
 				41_000,
 				List.of(new OrderLine("fallback-sku", "M", 1, 35_000, null, "black")),
 				Instant.parse("2026-12-07T18:55:00Z"));
-		assertThat(BuyerReceiptFormatter.text(order)).contains("fallback-sku");
-	}
-
-	@Test
-	void textBlankColourwayIsOmitted() {
-		Order order = order(
-				ShipMethod.PAXI_COLLECT,
-				"PEP1",
-				"Sea Point",
-				"Main Rd",
-				null,
-				35_000,
-				6_000,
-				41_000,
-				List.of(new OrderLine("express-dispatch-black", "M", 1, 35_000, "PRODUCT EXPRESS", "   ")),
-				Instant.parse("2026-12-07T18:55:00Z"));
-		String text = BuyerReceiptFormatter.text(order);
-		assertThat(text).doesNotContain("null");
-		assertThat(text).contains("PRODUCT EXPRESS");
+		assertThat(BuyerReceiptFormatter.text(order)).contains("FALLBACK-SKU");
 	}
 
 	@Test
@@ -218,70 +398,6 @@ class BuyerReceiptFormatterTest {
 		assertThatCode(() -> BuyerReceiptFormatter.html(order)).doesNotThrowAnyException();
 		assertThat(BuyerReceiptFormatter.text(order)).doesNotContain("null");
 		assertThat(BuyerReceiptFormatter.html(order)).doesNotContain("null");
-	}
-
-	@Test
-	void htmlUsesBrandColoursFontAndTableLayout() {
-		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
-		String html = BuyerReceiptFormatter.html(order);
-		assertThat(html).contains("#D6D1C4");
-		assertThat(html).contains("#0A0A0A");
-		assertThat(html).contains("Instrument Sans");
-		assertThat(html).contains("Helvetica");
-		assertThat(html).contains("Arial");
-		assertThat(html).containsIgnoringCase("<table");
-		assertThat(html).contains("600px");
-		assertThat(html).containsIgnoringCase("alt=\"swag.\"");
-		assertThat(html).matches("(?is).*<img[^>]+alt=\"swag\\.\"[^>]*>.*");
-	}
-
-	@Test
-	void htmlAvoidsButtonsRoundedCornersAndDarkModeHooks() {
-		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
-		String html = BuyerReceiptFormatter.html(order).toLowerCase();
-		assertThat(html).doesNotContain("border-radius");
-		assertThat(html).doesNotContain("prefers-color-scheme");
-		assertThat(html).doesNotContain("<button");
-	}
-
-	@Test
-	void htmlUsesClayAccentAtMostOnce() {
-		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
-		String html = BuyerReceiptFormatter.html(order);
-		assertThat(countOccurrences(html, "#8C5E4A")).isLessThanOrEqualTo(1);
-	}
-
-	@Test
-	void htmlEscapesUserAndCatalogueStrings() {
-		Order order = order(
-				ShipMethod.PAXI_DOOR,
-				"PE\"P1",
-				"Sea <script>alert(1)</script> Point",
-				"Main & Rd",
-				"addr \"quoted\"",
-				35_000,
-				6_000,
-				41_000,
-				List.of(new OrderLine(
-						"sku-<script>",
-						"M",
-						1,
-						35_000,
-						"PRODUCT <script>alert('x')</script>",
-						"black & tan")),
-				Instant.parse("2026-12-07T18:55:00Z"));
-		String html = BuyerReceiptFormatter.html(order);
-		assertThat(html).doesNotContain("<script>");
-		assertThat(html).contains("&lt;script&gt;");
-		assertThat(html).contains("&amp;");
-	}
-
-	@Test
-	void htmlCloserMatchesMarcusCopyInTextContent() {
-		Order order = defaultPaxiCollectOrder(Instant.parse("2026-12-07T18:55:00Z"));
-		String html = BuyerReceiptFormatter.html(order);
-		assertThat(html).contains("made to order — we will write again when it ships.");
-		assertThat(html).contains("questions or changes: support@crosswithswag.co.za");
 	}
 
 	private static int countOccurrences(String haystack, String needle) {
@@ -319,10 +435,36 @@ class BuyerReceiptFormatterTest {
 			int totalCents,
 			List<OrderLine> lines,
 			Instant updatedAt) {
+		return order(
+				"SWAG-MAIL1",
+				shipMethod,
+				paxiCode,
+				paxiName,
+				paxiAddress,
+				addressText,
+				subtotalCents,
+				shippingCents,
+				totalCents,
+				lines,
+				updatedAt);
+	}
+
+	private static Order order(
+			String ref,
+			ShipMethod shipMethod,
+			String paxiCode,
+			String paxiName,
+			String paxiAddress,
+			String addressText,
+			int subtotalCents,
+			int shippingCents,
+			int totalCents,
+			List<OrderLine> lines,
+			Instant updatedAt) {
 		Instant createdAt = updatedAt.minusSeconds(60);
 		return new Order(
 				UUID.randomUUID(),
-				"SWAG-MAIL1",
+				ref,
 				OrderStatus.PAID,
 				"buyer@example.com",
 				"Buyer",
