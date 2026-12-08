@@ -181,11 +181,14 @@ class BuyerReceiptFormatterTest {
 				Instant.parse("2026-12-07T18:55:00Z"));
 		String html = BuyerReceiptFormatter.html(order);
 		assertThat(html).containsPattern(
-				"<td[^>]*font-size:48px;[^>]*font-weight:700;[^>]*line-height:1;[^>]*>RECEIVED<span");
+				"<td[^>]*font-size:56px;[^>]*font-weight:700;[^>]*line-height:1;[^>]*>RECEIVED<span");
 		assertThat(html).containsPattern("<td[^>]*font-size:32px;[^>]*font-weight:700;[^>]*>R160\\.00</td>");
-		assertThat(html).containsPattern("<td[^>]*font-size:12px;[^>]*>TOTAL · ZAR</td>");
-		assertThat(html).containsPattern("<td[^>]*font-size:14px;font-weight:400;[^>]*>R100\\.00</td>");
-		assertThat(html).containsPattern("<td[^>]*font-size:14px;font-weight:400;[^>]*>R60\\.00</td>");
+		assertThat(html).containsPattern("<td[^>]*font-size:11px;[^>]*>TOTAL · ZAR</td>");
+		assertThat(html).containsPattern("<td[^>]*font-size:15px;font-weight:400;[^>]*>R100\\.00</td>");
+		assertThat(html).containsPattern("<td[^>]*font-size:15px;font-weight:400;[^>]*>R60\\.00</td>");
+		assertThat(html).contains("width:108px");
+		assertThat(html).contains("padding:48px 40px 56px");
+		assertThat(html).contains("font-size:18px;font-weight:700;text-transform:uppercase");
 	}
 
 	@Test
@@ -249,7 +252,8 @@ class BuyerReceiptFormatterTest {
 				Instant.parse("2026-12-07T18:55:00Z"));
 		String text = BuyerReceiptFormatter.text(order);
 		assertThat(text).contains("door-to-door");
-		assertThat(text).contains("12 Bree Street, Cape Town");
+		assertThat(text).contains("12 Bree Street");
+		assertThat(text).contains("Cape Town");
 		assertThat(text).doesNotContain("IGNORED");
 		assertThat(text).doesNotContain("Ignored");
 	}
@@ -319,6 +323,8 @@ class BuyerReceiptFormatterTest {
 		String htmlLower = html.toLowerCase();
 		assertThat(html).contains("#D6D1C4");
 		assertThat(html).contains("#0A0A0A");
+		assertThat(html).contains("Instrument Sans");
+		assertThat(html).contains("fonts.googleapis.com");
 		assertThat(html).contains("Helvetica");
 		assertThat(html).contains("Arial");
 		assertThat(html).containsIgnoringCase("<table");
@@ -329,7 +335,6 @@ class BuyerReceiptFormatterTest {
 		assertThat(html).containsIgnoringCase("alt=\"swag.\"");
 		assertThat(html).contains("mailto:support@crosswithswag.co.za");
 		assertThat(htmlLower).doesNotContain("<style");
-		assertThat(html).doesNotContain("Instrument Sans");
 		assertThat(htmlLower).doesNotContain("border-radius");
 		assertThat(htmlLower).doesNotContain("prefers-color-scheme");
 		assertThat(htmlLower).doesNotContain("<button");
