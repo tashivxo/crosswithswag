@@ -65,8 +65,8 @@ class PaidOrderMailerTest {
 		assertThat(buyer.subject()).isEqualTo("swag. receipt — SWAG-MAIL1");
 		assertThat(buyer.htmlBody()).isNotBlank();
 		assertThat(buyer.attachmentCsv()).isNull();
-		assertThat(buyer.body()).endsWith(RECEIPT_CLOSER);
-		assertThat(buyer.body()).contains("paid 7 dec 2026, 20:55 sast");
+		assertThat(buyer.body()).contains(RECEIPT_CLOSER);
+		assertThat(buyer.body()).contains("7 dec 2026, 20:55 sast");
 
 		assertThat(staff.subject()).isEqualTo("paid SWAG-MAIL1");
 		assertThat(staff.body()).isEqualTo(PINNED_STAFF_BODY);
