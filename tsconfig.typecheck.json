@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "node_modules",
+    "archive",
+    "e2e",
+    "tests",
+    "api",
+    "playwright-report",
+    "test-results"
+  ]
+}
