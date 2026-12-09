@@ -6708,7 +6708,23 @@ html:has(.mf) body {
     z-index: 160;
     display: block;
     padding: 0;
+    background: transparent;
+    transition:
+      background-color var(--modal-close-dur),
+      visibility 0s linear var(--modal-close-dur);
+  }
+
+  .sg-popup:not([data-open="true"]):not(.is-closing) {
+    visibility: hidden;
+  }
+
+  .sg-popup[data-open="true"],
+  .sg-popup.is-closing {
     background: #f5f3e7;
+    visibility: visible;
+    transition:
+      background-color var(--modal-open-dur),
+      visibility 0s;
   }
 
   .sg-popup__scrim {
