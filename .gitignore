@@ -33,3 +33,5 @@ deploy/api.env
 postgres_data/
 api/target/
 *.jar
+deploy/tags.env
+deploy/api-sandbox.env

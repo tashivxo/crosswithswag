@@ -1,0 +1,37 @@
+name: API CI
+
+on:
+  pull_request:
+    paths:
+      - "api/**"
+      - "docker-compose.prod.yml"
+      - "deploy/**"
+      - ".github/workflows/**"
+  push:
+    branches: [DEV, SIT, main]
+    paths:
+      - "api/**"
+      - "docker-compose.prod.yml"
+      - "deploy/**"
+      - ".github/workflows/**"
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Test API (Testcontainers uses the runner's Docker)
+        run: |
+          chmod +x api/mvnw
+          ./api/mvnw -B -f api/pom.xml test
