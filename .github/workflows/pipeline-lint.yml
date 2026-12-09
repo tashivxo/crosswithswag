@@ -1,0 +1,37 @@
+name: Pipeline lint
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - "deploy/scripts/**"
+      - "docker-compose.prod.yml"
+  push:
+    branches: [DEV, SIT, main]
+    paths:
+      - ".github/workflows/**"
+      - "deploy/scripts/**"
+      - "docker-compose.prod.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: actionlint
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color
+
+      - name: shellcheck
+        run: |
+          shopt -s nullglob globstar
+          shellcheck -x deploy/scripts/*.sh deploy/scripts/test/*.sh
+          # Also lint inline run: blocks in workflows (actionlint does this when shellcheck is on PATH).
+
+      - name: Deploy script guard tests
+        run: bash deploy/scripts/test/deploy-scripts.test.sh
