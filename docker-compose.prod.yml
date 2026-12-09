@@ -1,6 +1,7 @@
 # Production stack for Hetzner VPS. Secrets: copy deploy/api.env.example → deploy/api.env (never commit).
 # Usage (from repo root on VPS):
-#   docker compose --env-file deploy/api.env -f docker-compose.prod.yml up -d --build
+#   docker compose --env-file deploy/api.env --env-file deploy/tags.env -f docker-compose.prod.yml up -d
+# API images are built by deploy/scripts/*.sh (see deploy/README-pipeline.md); live and sandbox use separate tags.
 
 services:
   postgres:
@@ -24,9 +25,10 @@ services:
       - swag_internal
 
   api:
-    build:
-      context: .
-      dockerfile: api/Dockerfile
+    # Built and tagged by deploy/scripts/deploy-prod.sh (swag-api:prod-<sha>); tag comes from deploy/tags.env.
+    # No build section on purpose: `up` must never rebuild live from whatever tree is checked out.
+    # First-time bootstrap only: docker build -t swag-api:current -f api/Dockerfile .
+    image: swag-api:${API_TAG:-current}
     container_name: swag-api
     restart: unless-stopped
     env_file:
@@ -44,7 +46,7 @@ services:
 
   # DEV/SIT only. Production api.env and swag-api stay on live PayFast.
   api-sandbox:
-    image: crosswithswag-api:latest
+    image: swag-api:${API_SANDBOX_TAG:-sandbox-current}
     container_name: swag-api-sandbox
     restart: unless-stopped
     env_file:

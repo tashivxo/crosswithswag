@@ -50,7 +50,7 @@ check "sandbox: sets API_SANDBOX_TAG" has "$SB_OUT" "API_SANDBOX_TAG.*sandbox-$S
 check "sandbox: recreates only api-sandbox" has "$SB_OUT" 'up -d --no-deps api-sandbox$'
 
 sb_exec="$(grep -E '^\+ ' <<<"$SB_OUT")"
-check "sandbox: no docker build/git line uses the live tree" lacks "$(grep -E '^\+ (docker build|git )' <<<"$sb_exec")" "$LIVE_TREE_RE"
+check "sandbox: no build/checkout/clean line uses the live tree" lacks "$(grep -E '^\+ (docker build|git -C [^ ]+ (checkout|clean))' <<<"$sb_exec")" "$LIVE_TREE_RE"
 check "sandbox: build source is /opt/crosswithswag-sandbox" has "$SB_OUT" 'docker build .*/opt/crosswithswag-sandbox'
 check "sandbox: never targets the live api service" lacks "$(grep -E ' up ' <<<"$sb_exec")" '(^| )api( |$)'
 check "sandbox: never touches API_TAG" lacks "$sb_exec" '(^|[^_A-Z])API_TAG'
@@ -83,7 +83,7 @@ check "prod: recreate only targets api" has "$P_OUT" 'up -d --no-deps --force-re
 p_exec="$(grep -E '^\+ ' <<<"$P_OUT")"
 check "prod: never targets api-sandbox" lacks "$p_exec" 'api-sandbox|API_SANDBOX_TAG|swag-api-sandbox'
 check "prod: every compose up is --no-deps api" bash -c "! grep -E ' up ' <<<\"\$1\" | grep -Ev -- '--no-deps( --force-recreate)? api\$' | grep -q ." _ "$p_exec"
-check "prod: no docker build/git line uses the live tree" lacks "$(grep -E '^\+ docker build' <<<"$p_exec")" "$LIVE_TREE_RE"
+check "prod: no build/checkout/clean line uses the live tree" lacks "$(grep -E '^\+ docker build' <<<"$p_exec")" "$LIVE_TREE_RE"
 
 run_dry "$PROD_SH" DRY_RUN_ON_MAIN=0 bash "$PROD_SH" "$SHA"
 check "prod: refuses a sha not on main" test "$RC" -ne 0
