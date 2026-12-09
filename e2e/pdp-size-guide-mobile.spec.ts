@@ -26,11 +26,24 @@ async function centerIsInsidePopup(page: Page) {
   return page.evaluate(() => {
     const x = Math.round(window.innerWidth / 2);
     const y = Math.round(window.innerHeight / 2);
-    // Closed .sg-popup is pointer-events: none, so elementFromPoint walks
-    // through it. elementsFromPoint is the visual stack (page covered?).
-    const stack = document.elementsFromPoint(x, y);
-    if (stack.some((el) => el.closest(".sg-popup"))) return true;
-    return Boolean(document.elementFromPoint(x, y)?.closest(".sg-popup"));
+    const fromPoint = document.elementFromPoint(x, y);
+    if (fromPoint?.closest(".sg-popup")) return true;
+    if (document.elementsFromPoint(x, y).some((el) => el.closest(".sg-popup"))) {
+      return true;
+    }
+    // Closed overlay is inert + pointer-events: none, so hit-testing skips it.
+    // Still treat an opaque, visible shell over the viewport centre as covering.
+    const shell = document.querySelector(".sg-popup");
+    if (!(shell instanceof HTMLElement)) return false;
+    const style = getComputedStyle(shell);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+    if (Number.parseFloat(style.opacity || "1") === 0) return false;
+    const bg = style.backgroundColor;
+    const opaque =
+      Boolean(bg) && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)";
+    if (!opaque) return false;
+    const box = shell.getBoundingClientRect();
+    return box.left <= x && x <= box.right && box.top <= y && y <= box.bottom;
   });
 }
 
@@ -65,7 +78,10 @@ async function assertClosedPdpVisible(page: Page) {
   await expect(shell).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 }
 
-async function openAndCloseSizeGuide(page: Page) {
+async function openAndCloseSizeGuide(
+  page: Page,
+  afterClose: (page: Page) => Promise<void>,
+) {
   await page.locator("button.pdp-size-guide").click();
   const shell = popup(page);
   await expect(shell).toHaveAttribute("data-open", "true");
@@ -77,7 +93,7 @@ async function openAndCloseSizeGuide(page: Page) {
 
   await page.locator(".sg-popup__close").click();
   await expect(shell).toHaveAttribute("data-open", "false", { timeout: 5_000 });
-  await assertClosedPdpVisible(page);
+  await afterClose(page);
 }
 
 test.describe("mobile PDP size-guide overlay @ 390px @smoke", () => {
@@ -116,11 +132,12 @@ test.describe("mobile PDP size-guide overlay @ 390px @smoke", () => {
       price: BLACK_PRICE,
     });
 
-    await openAndCloseSizeGuide(page);
-    await assertPageNotCovered(page, {
-      title: BLACK_TITLE,
-      price: BLACK_PRICE,
-    });
+    await openAndCloseSizeGuide(page, () =>
+      assertPageNotCovered(page, {
+        title: BLACK_TITLE,
+        price: BLACK_PRICE,
+      }),
+    );
 
     await waitForPdpAtcReady(page);
     await selectPdpSize(page, "M");
@@ -153,6 +170,6 @@ test.describe("mobile PDP size-guide overlay @ 720px", () => {
   }) => {
     await waitForPdp(page);
     await assertClosedPdpVisible(page);
-    await openAndCloseSizeGuide(page);
+    await openAndCloseSizeGuide(page, () => assertClosedPdpVisible(page));
   });
 });
