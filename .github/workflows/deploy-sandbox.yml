@@ -1,0 +1,56 @@
+name: Deploy sandbox
+
+# DEV -> api-sandbox only (https://api.crosswithswag.co.za/sandbox). Never touches the live api service.
+#
+# SIT: tests only (api-ci.yml). To add an `api-sit` sidecar at /sit later:
+#   1. add an api-sit service to docker-compose.prod.yml (image swag-api:${API_SIT_TAG}, own env file and DB swag_sit),
+#   2. add `handle_path /sit*` to deploy/Caddyfile,
+#   3. copy deploy-sandbox.sh to deploy-sit.sh with the service/tag/worktree/URL swapped,
+#   4. add a deploy-sit job here triggered on push to SIT.
+
+on:
+  push:
+    branches: [DEV]
+    paths:
+      - "api/**"
+      - "docker-compose.prod.yml"
+      - "deploy/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-sandbox
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/api-ci.yml
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Configure SSH
+        env:
+          VPS_DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Run deploy-sandbox.sh on the VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_DEPLOY_USER: ${{ secrets.VPS_DEPLOY_USER }}
+          SHA: ${{ github.sha }}
+        run: |
+          # shellcheck disable=SC2016 # expansion must happen on the VPS
+          remote='d=$(mktemp -d); tar -xf - -C "$d"; rc=0; bash "$d/deploy-sandbox.sh" '"$SHA"' || rc=$?; rm -rf "$d"; exit "$rc"'
+          tar -C deploy/scripts -cf - lib.sh deploy-sandbox.sh |
+            ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_DEPLOY_USER@$VPS_HOST" "$remote"
