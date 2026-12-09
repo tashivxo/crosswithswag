@@ -37,8 +37,9 @@ export type StandardProduct = {
   soldOutSizes?: ProductSize[];
 };
 
-/** Standard edition — R350 per status note until Marcus confirms range/3XL pricing. */
+/** Standard edition is R350; PRODUCT SUPER is R450. */
 export const STANDARD_EDITION_PRICE_CENTS = 35_000;
+export const SUPER_EDITION_PRICE_CENTS = 45_000;
 
 export const STANDARD_EDITION_TOTAL = 9;
 
@@ -151,7 +152,7 @@ export const standardProducts: StandardProduct[] = [
     family: "super",
     shirtName: "PRODUCT SUPER",
     colourwayName: "rush",
-    priceCents: STANDARD_EDITION_PRICE_CENTS,
+    priceCents: SUPER_EDITION_PRICE_CENTS,
     shirtIndex: 6,
     images: backPrintImages("super_rush"),
   },
@@ -162,7 +163,7 @@ export const standardProducts: StandardProduct[] = [
     family: "super",
     shirtName: "PRODUCT SUPER",
     colourwayName: "pulse",
-    priceCents: STANDARD_EDITION_PRICE_CENTS,
+    priceCents: SUPER_EDITION_PRICE_CENTS,
     shirtIndex: 7,
     images: backPrintImages("super_pulse"),
   },
