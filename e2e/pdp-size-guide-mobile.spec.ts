@@ -1,12 +1,23 @@
 import { expect, test, type Page } from "@playwright/test";
-import { skipPreloader } from "./support/atc-motion-helpers";
+import {
+  clickPdpAtc,
+  headerCartButton,
+  selectPdpSize,
+  skipPreloader,
+  waitForChrome,
+  waitForPdpAtcReady,
+} from "./support/atc-motion-helpers";
 
 const PDP_PULSE = "/current?product=product-super-pulse";
+const PDP_BLACK = "/current?product=product-express-dispatch-black";
+const BLACK_PRICE = "R350";
+const BLACK_TITLE = /product express/i;
+const BLACK_CARD = /product express — dispatch black/i;
 const popup = (page: Page) => page.locator("#size-guide.sg-popup");
 
-async function waitForPdp(page: Page) {
-  await page.goto(PDP_PULSE, { waitUntil: "domcontentloaded" });
-  await page.locator("#preloader.gone").waitFor({ timeout: 15_000 }).catch(() => {});
+async function waitForPdp(page: Page, path = PDP_PULSE) {
+  await page.goto(path, { waitUntil: "domcontentloaded" });
+  await waitForChrome(page);
   await expect(page.locator("h1.pdp-title")).toBeVisible({ timeout: 15_000 });
   await expect(popup(page)).toBeAttached({ timeout: 15_000 });
 }
@@ -21,13 +32,35 @@ async function centerIsInsidePopup(page: Page) {
   });
 }
 
+/** Title/price readable; viewport centre is not inside the size-guide overlay. */
+async function assertPageNotCovered(
+  page: Page,
+  opts?: { title?: RegExp; price?: string },
+) {
+  await expect(page.locator("h1.pdp-title")).toBeVisible();
+  if (opts?.title) {
+    await expect(page.locator("h1.pdp-title")).toHaveText(opts.title);
+  }
+  await expect(page.locator(".pdp-price__amount")).toBeVisible();
+  if (opts?.price) {
+    await expect(page.locator(".pdp-price__amount")).toHaveText(opts.price);
+  }
+  expect(
+    await centerIsInsidePopup(page),
+    "viewport centre must not sit inside .sg-popup",
+  ).toBe(false);
+}
+
 async function assertClosedPdpVisible(page: Page) {
   const shell = popup(page);
   await expect(page.locator("h1.pdp-title")).toBeVisible();
   await expect(shell).toHaveAttribute("data-open", "false");
+  expect(
+    await centerIsInsidePopup(page),
+    "viewport centre must not sit inside .sg-popup",
+  ).toBe(false);
   await expect(shell).toHaveCSS("visibility", "hidden");
   await expect(shell).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  expect(await centerIsInsidePopup(page)).toBe(false);
 }
 
 async function openAndCloseSizeGuide(page: Page) {
@@ -45,19 +78,65 @@ async function openAndCloseSizeGuide(page: Page) {
   await assertClosedPdpVisible(page);
 }
 
-test.describe("mobile PDP size-guide overlay @ 390px", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+test.describe("mobile PDP size-guide overlay @ 390px @smoke", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
   test.beforeEach(async ({ page }) => {
     await skipPreloader(page);
   });
 
-  test("closed popup does not cover the PDP; guide opens and closes", async ({
+  test("homepage loads and a shop tap opens an uncovered PDP @smoke", async ({
     page,
   }) => {
-    await waitForPdp(page);
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await waitForChrome(page);
+    await expect(page.locator("#home-hero")).toBeVisible({ timeout: 15_000 });
+
+    await page.goto("/#shop", { waitUntil: "domcontentloaded" });
+    await waitForChrome(page);
+    const card = page.getByRole("link", { name: BLACK_CARD });
+    await card.scrollIntoViewIfNeeded();
+    await card.click();
+    await expect(page).toHaveURL(/product=product-express-dispatch-black/);
+    await expect(popup(page)).toBeAttached({ timeout: 15_000 });
+    await assertPageNotCovered(page, {
+      title: BLACK_TITLE,
+      price: BLACK_PRICE,
+    });
+  });
+
+  test("direct PDP is not covered; size guide closes; size M adds to cart @smoke", async ({
+    page,
+  }) => {
+    await waitForPdp(page, PDP_BLACK);
+    await assertPageNotCovered(page, {
+      title: BLACK_TITLE,
+      price: BLACK_PRICE,
+    });
     await assertClosedPdpVisible(page);
+
     await openAndCloseSizeGuide(page);
+    await assertPageNotCovered(page, {
+      title: BLACK_TITLE,
+      price: BLACK_PRICE,
+    });
+
+    await waitForPdpAtcReady(page);
+    await selectPdpSize(page, "M");
+    await clickPdpAtc(page);
+
+    const cart = headerCartButton(page);
+    await expect(cart).toHaveAttribute("aria-label", "Cart (1)", {
+      timeout: 10_000,
+    });
+    await cart.click();
+    await expect(page.locator(".cart-drawer__panel")).toHaveAttribute(
+      "data-open",
+      "true",
+    );
+    await expect(page.locator("#cart-drawer-title")).toContainText("1");
+    await expect(page.locator(".cart-line__price")).toHaveText(BLACK_PRICE);
+    await expect(page.locator(".cart-totals__value")).toHaveText(BLACK_PRICE);
   });
 });
 
