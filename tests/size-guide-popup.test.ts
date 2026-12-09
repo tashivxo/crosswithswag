@@ -154,12 +154,55 @@ describe("SizeGuidePopup mobile sheet (Figma 619:493)", () => {
   });
 });
 
+function braceBlock(source: string, from: number): string {
+  const open = source.indexOf("{", from);
+  if (open === -1) return "";
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "{") depth += 1;
+    else if (source[i] === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(open + 1, i);
+    }
+  }
+  return "";
+}
+
+function mediaBlock(query: string): string {
+  const needle = `@media ${query}`;
+  const start = css.indexOf(needle);
+  if (start === -1) return "";
+  return braceBlock(css, start);
+}
+
+function ruleBody(block: string, selector: string): string {
+  const collapsed = block.replace(/\s+/g, " ");
+  const needle = `${selector.replace(/\s+/g, " ")} {`;
+  const start = collapsed.indexOf(needle);
+  if (start === -1) return "";
+  return braceBlock(collapsed, start + needle.length - 1);
+}
+
+function declarations(body: string): string[] {
+  return body
+    .split(";")
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function declValue(body: string, property: string): string | undefined {
+  const prefix = `${property}:`;
+  for (const line of declarations(body)) {
+    if (line.startsWith(prefix) || line.startsWith(`${property} :`)) {
+      return line.slice(line.indexOf(":") + 1).trim();
+    }
+  }
+  return undefined;
+}
+
 describe("globals.css mobile size-guide sheet", () => {
   function mobileSheet(): string {
-    const start = css.indexOf("@media (max-width: 720px)");
-    if (start === -1) return "";
-    const end = css.indexOf("@media", start + 10);
-    return css.slice(start, end === -1 ? start + 4000 : end);
+    return mediaBlock("(max-width: 720px)");
   }
 
   it("gives the mobile chrome a 64px bar", () => {
@@ -179,5 +222,65 @@ describe("globals.css mobile size-guide sheet", () => {
     const match = sheet.match(/z-index:\s*(\d+)/);
     expect(match).not.toBeNull();
     expect(Number(match?.[1])).toBeGreaterThan(120);
+  });
+});
+
+describe("globals.css mobile closed .sg-popup overlay", () => {
+  const mobile = () => mediaBlock("(max-width: 720px)");
+  const closedShell = () => ruleBody(mobile(), ".sg-popup");
+  const hiddenShell = () =>
+    ruleBody(mobile(), '.sg-popup:not([data-open="true"]):not(.is-closing)');
+  const openShell = () => {
+    const block = mobile();
+    return (
+      ruleBody(block, '.sg-popup[data-open="true"], .sg-popup.is-closing') ||
+      `${ruleBody(block, '.sg-popup[data-open="true"]')} ${ruleBody(block, ".sg-popup.is-closing")}`
+    );
+  };
+
+  it("keeps cream on .sg-popup__panel as a separate rule from the shell", () => {
+    const panel = ruleBody(css, ".sg-popup__panel");
+    expect(panel.toLowerCase()).toContain("f5f3e7");
+    expect(closedShell().toLowerCase()).not.toContain("f5f3e7");
+  });
+
+  it("gives the closed 720px .sg-popup shell a transparent background", () => {
+    const background = declValue(closedShell(), "background");
+    expect(background).toBe("transparent");
+    expect(closedShell().toLowerCase()).not.toMatch(
+      /background(?:-color)?:\s*#?f5f3e7/,
+    );
+  });
+
+  it("hides the shell when it is not open and not closing", () => {
+    expect(declValue(hiddenShell(), "visibility")).toBe("hidden");
+  });
+
+  it("keeps cream on the open and closing shell, not only the panel", () => {
+    const body = openShell().toLowerCase();
+    expect(body).toMatch(/background(?:-color)?:\s*#f5f3e7/);
+    expect(ruleBody(mobile(), ".sg-popup__panel")).not.toBe(openShell());
+  });
+
+  it("delays visibility on the closed shell so cream can fade", () => {
+    const transition = declValue(closedShell(), "transition") ?? "";
+    expect(transition).toMatch(
+      /background-color\s+var\(--modal-close-dur\)/,
+    );
+    expect(transition).toMatch(
+      /visibility\s+0s\s+linear\s+var\(--modal-close-dur\)/,
+    );
+  });
+
+  it("opens with visibility 0s and no delay so cream never flashes solid", () => {
+    const body = openShell();
+    expect(declValue(body, "visibility")).toBe("visible");
+    const transition = declValue(body, "transition") ?? "";
+    expect(transition).toMatch(/visibility\s+0s(?!\s+linear)/);
+  });
+
+  it("uses the modal duration custom properties", () => {
+    expect(css).toMatch(/--modal-open-dur:\s*250ms/);
+    expect(css).toMatch(/--modal-close-dur:\s*150ms/);
   });
 });
