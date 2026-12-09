@@ -2161,19 +2161,38 @@ button:focus-visible {
 }
 
 @media (max-width: 560px) {
+  .foot {
+    gap: 32px;
+  }
+
   .foot-nav {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 28px 32px;
+    gap: 32px;
   }
 
   .foot-nav .foot-col:last-child {
     grid-column: 1 / -1;
   }
 
+  .foot-col h5 {
+    margin-bottom: 14px;
+  }
+
   .foot-base {
     flex-direction: column;
     gap: 12px;
+    margin-top: 32px;
+  }
+
+  .foot-base__left,
+  .foot-base__right {
+    line-height: 1.6;
+  }
+
+  .foot-base__place {
+    display: block;
+    margin-top: 6px;
   }
 }
 
