@@ -42,6 +42,24 @@ services:
       - swag_internal
       - swag_edge
 
+  # DEV/SIT only. Production api.env and swag-api stay on live PayFast.
+  api-sandbox:
+    image: crosswithswag-api:latest
+    container_name: swag-api-sandbox
+    restart: unless-stopped
+    env_file:
+      - deploy/api-sandbox.env
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/swag_sandbox
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-swag}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - swag_internal
+      - swag_edge
+
   caddy:
     image: caddy:2-alpine
     container_name: swag-caddy

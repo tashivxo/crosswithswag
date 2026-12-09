@@ -1,4 +1,7 @@
 api.crosswithswag.co.za {
 	encode gzip
+	handle_path /sandbox* {
+		reverse_proxy api-sandbox:8080
+	}
 	reverse_proxy api:8080
 }
