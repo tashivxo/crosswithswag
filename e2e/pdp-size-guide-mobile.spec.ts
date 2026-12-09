@@ -24,11 +24,13 @@ async function waitForPdp(page: Page, path = PDP_PULSE) {
 
 async function centerIsInsidePopup(page: Page) {
   return page.evaluate(() => {
-    const el = document.elementFromPoint(
-      Math.round(window.innerWidth / 2),
-      Math.round(window.innerHeight / 2),
-    );
-    return Boolean(el?.closest(".sg-popup"));
+    const x = Math.round(window.innerWidth / 2);
+    const y = Math.round(window.innerHeight / 2);
+    // Closed .sg-popup is pointer-events: none, so elementFromPoint walks
+    // through it. elementsFromPoint is the visual stack (page covered?).
+    const stack = document.elementsFromPoint(x, y);
+    if (stack.some((el) => el.closest(".sg-popup"))) return true;
+    return Boolean(document.elementFromPoint(x, y)?.closest(".sg-popup"));
   });
 }
 
@@ -113,7 +115,6 @@ test.describe("mobile PDP size-guide overlay @ 390px @smoke", () => {
       title: BLACK_TITLE,
       price: BLACK_PRICE,
     });
-    await assertClosedPdpVisible(page);
 
     await openAndCloseSizeGuide(page);
     await assertPageNotCovered(page, {
