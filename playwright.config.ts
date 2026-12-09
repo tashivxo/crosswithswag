@@ -48,6 +48,7 @@ export default defineConfig({
         "**/pdp-colourway-timing.spec.ts",
         "**/pdp-gallery-cls.spec.ts",
         "**/shop-entry.spec.ts",
+        "**/pdp-size-guide-mobile.spec.ts",
       ],
       grepInvert: /@header-desktop/,
       use: {
@@ -79,6 +80,14 @@ export default defineConfig({
       use: {
         ...chromiumDesktopUse,
         viewport: { width: 390, height: 844 },
+        hasTouch: true,
+      },
+    },
+    {
+      name: "chromium-pdp-size-guide-mobile",
+      testMatch: "**/pdp-size-guide-mobile.spec.ts",
+      use: {
+        ...chromiumDesktopUse,
         hasTouch: true,
       },
     },
