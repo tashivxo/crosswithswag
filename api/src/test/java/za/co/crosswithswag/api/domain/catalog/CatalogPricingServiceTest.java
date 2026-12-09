@@ -24,6 +24,12 @@ class CatalogPricingServiceTest {
 	}
 
 	@Test
+	void pricesSuperSkusFromCatalog() {
+		assertThat(pricing.unitPriceCents("super-rush", "M")).isEqualTo(45_000);
+		assertThat(pricing.unitPriceCents("super-pulse", "M")).isEqualTo(45_000);
+	}
+
+	@Test
 	void rejectsUnknownSku() {
 		assertThatThrownBy(() -> pricing.unitPriceCents("no-such-sku", "M"))
 				.isInstanceOf(CatalogException.class)

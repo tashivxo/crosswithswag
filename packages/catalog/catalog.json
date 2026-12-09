@@ -145,7 +145,7 @@
       "family": "super",
       "shirtName": "PRODUCT SUPER",
       "colourwayName": "rush",
-      "price_cents": 35000,
+      "price_cents": 45000,
       "shirt_index": 6,
       "sizes": [
         { "code": "S", "offered": true },
@@ -172,7 +172,7 @@
       "family": "super",
       "shirtName": "PRODUCT SUPER",
       "colourwayName": "pulse",
-      "price_cents": 35000,
+      "price_cents": 45000,
       "shirt_index": 7,
       "sizes": [
         { "code": "S", "offered": true },
