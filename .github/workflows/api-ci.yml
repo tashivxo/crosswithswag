@@ -8,7 +8,7 @@ on:
       - "deploy/**"
       - ".github/workflows/**"
   push:
-    branches: [DEV, SIT, main]
+    branches: [DEV, SIT, main, payfast-sandbox]
     paths:
       - "api/**"
       - "docker-compose.prod.yml"
