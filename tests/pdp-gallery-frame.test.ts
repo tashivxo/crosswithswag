@@ -80,10 +80,10 @@ describe("PDP main gallery frame from actual files", () => {
     expect(block).toMatch(/\.pdp-gallery__main::after/);
     expect(block).toMatch(/content:\s*none/);
     expect(css).toMatch(
-      /\.pdp-tile--print\s*\{[^}]*background:\s*var\(--pdp-gallery-print-mat\)/s,
+      /\.pdp-tile--print\s*\{[^}]*background:\s*var\(--pdp-gallery-print-mat\)/,
     );
     expect(css).toMatch(
-      /\.pdp-tile--print\s*\{[^}]*border-color:\s*var\(--pdp-gallery-print-mat\)/s,
+      /\.pdp-tile--print\s*\{[^}]*border-color:\s*var\(--pdp-gallery-print-mat\)/,
     );
   });
 

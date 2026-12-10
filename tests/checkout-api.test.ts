@@ -47,7 +47,11 @@ describe("postCheckout", () => {
     );
     expect(result.ref).toBe("SWAG-ABC123");
     expect(fetchFn).toHaveBeenCalledOnce();
-    const init = fetchFn.mock.calls[0]?.[1] as RequestInit;
+    // vi.fn(() => Response) infers 0-arg calls; postCheckout invokes fetch(url, init).
+    const [, init] = fetchFn.mock.calls[0] as unknown as [
+      RequestInfo | URL,
+      RequestInit,
+    ];
     expect(JSON.parse(String(init.body)).lines[0]).toEqual({
       sku: "express-dispatch-black",
       size: "M",

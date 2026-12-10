@@ -5,12 +5,19 @@ import { join } from "node:path";
 
 const BLACK = "/current?product=product-express-dispatch-black";
 
+type ClsWindow = Window & {
+  __cls: number;
+  __clsStart: () => void;
+  __clsSince: number;
+};
+
+type LayoutShiftEntry = PerformanceEntry & {
+  hadRecentInput: boolean;
+  value: number;
+};
+
 const CLS_BOOT = () => {
-  const w = window as Window & {
-    __cls: number;
-    __clsStart: () => void;
-    __clsSince: number;
-  };
+  const w = window as unknown as ClsWindow;
   w.__cls = 0;
   w.__clsSince = 0;
   let mark = 0;
@@ -20,7 +27,7 @@ const CLS_BOOT = () => {
   };
   const po = new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
-      const shift = entry as LayoutShift;
+      const shift = entry as LayoutShiftEntry;
       if (shift.hadRecentInput) continue;
       w.__cls += shift.value;
       w.__clsSince = w.__cls - mark;
@@ -48,7 +55,9 @@ test.describe("PDP gallery frame CLS at 1440", () => {
       await page.locator("#preloader.gone").waitFor({ timeout: 10_000 });
       await expect(page.locator(".pdp-gallery__main")).toHaveCount(1);
       await page.waitForTimeout(400);
-      samples.push(await page.evaluate(() => (window as Window & { __cls: number }).__cls));
+      samples.push(
+        await page.evaluate(() => (window as unknown as ClsWindow).__cls),
+      );
       await context.close();
     }
 
@@ -85,15 +94,15 @@ test.describe("PDP gallery frame CLS at 1440", () => {
     const frame = page.locator(".pdp-gallery__main");
     await expect(frame).not.toHaveClass(/pdp-tile--print/);
     const before = await frameBox(page);
-    await page.evaluate(() =>
-      (window as Window & { __clsStart: () => void }).__clsStart(),
+    await page.evaluate(
+      () => (window as unknown as ClsWindow).__clsStart(),
     );
     await page.getByRole("button", { name: "Print", exact: true }).click();
     await expect(frame).toHaveClass(/pdp-tile--print/);
     await page.waitForTimeout(300);
     const after = await frameBox(page);
     const switchCls = await page.evaluate(
-      () => (window as Window & { __clsSince: number }).__clsSince,
+      () => (window as unknown as ClsWindow).__clsSince,
     );
     expect(after.height).toBe(before.height);
     expect(after.y).toBe(before.y);
