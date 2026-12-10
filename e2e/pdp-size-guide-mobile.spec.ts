@@ -93,6 +93,9 @@ async function openAndCloseSizeGuide(
 
   await page.locator(".sg-popup__close").click();
   await expect(shell).toHaveAttribute("data-open", "false", { timeout: 5_000 });
+  await expect(shell).not.toHaveClass(/is-closing/);
+  // Closed mobile shell delays visibility:hidden by --modal-close-dur.
+  await expect(shell).toHaveCSS("visibility", "hidden");
   await afterClose(page);
 }
 
