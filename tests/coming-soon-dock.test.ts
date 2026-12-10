@@ -464,11 +464,13 @@ describe("nav starts docked on short screens", () => {
     chrome?.();
   });
 
-  it("one decision drives both: the query is evaluated in JS and CSS keys off the attribute it sets, never a live max-height media query", () => {
+  it("one decision drives both: the query is evaluated in JS and CSS keys off the attribute it sets", () => {
     expect(SHORT_SCREEN_QUERY).toBe(`(max-height: ${SHORT_SCREEN_MAX_HEIGHT}px)`);
     expect(SHORT_SCREEN_ATTR).toBe("data-cs-short");
-    expect(css).not.toMatch(/@media[^{]*max-height/);
     expect(css).toContain(`html[${SHORT_SCREEN_ATTR}="1"]`);
+    expect(css).toMatch(
+      /@media\s*\(max-width:\s*560px\),\s*\(max-height:\s*700px\)/,
+    );
   });
 
   it.each([

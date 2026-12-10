@@ -22,9 +22,10 @@ import {
 
 /**
  * The short-screen decision is made once, before first paint, by an inline
- * script in the document head. It lives in an attribute on <html>; CSS keys off
- * that attribute and the dock reads and updates it. A raw max-height media query
- * would follow the mobile URL bar immediately, so CSS must never use one.
+ * script in the document head. It lives in an attribute on <html>; dock CSS
+ * keys off that attribute. A live max-height query on the dock would follow
+ * the mobile URL bar; the compact playlist layout uses a separate
+ * `@media (max-width: 560px), (max-height: 700px)` query (UIUX).
  */
 
 type Viewport = {
@@ -145,11 +146,20 @@ describe("first paint, before any hydration", () => {
     },
   );
 
-  it("is keyed off an attribute in the CSS, with no raw max-height media query", () => {
+  it("is keyed off an attribute in the CSS; compact playlist layout uses an explicit max-width/max-height query", () => {
     const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
-    expect(css).not.toMatch(/@media[^{]*max-height/);
     expect(css).toContain(`html[${SHORT_SCREEN_ATTR}="1"] .cs-wordmark`);
     expect(css).toContain(`html[${SHORT_SCREEN_ATTR}="1"] .cs-label--top`);
+    expect(css).toMatch(
+      /@media\s*\(max-width:\s*560px\),\s*\(max-height:\s*700px\)/,
+    );
+    const compactAt = css.search(
+      /@media\s*\(max-width:\s*560px\),\s*\(max-height:\s*700px\)/,
+    );
+    expect(compactAt).toBeGreaterThan(-1);
+    const compact = css.slice(compactAt, compactAt + 800);
+    expect(compact).toContain(".pl-popup");
+    expect(compact).not.toContain(`html[${SHORT_SCREEN_ATTR}`);
   });
 });
 
