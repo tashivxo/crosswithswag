@@ -1,0 +1,116 @@
+name: Frontend CI
+
+# Storefront checks for PRs into DEV / SIT / main.
+# Product data is bundled in the Next app. Checkout/payment is not exercised.
+# Preview-shaped builds use the sandbox API already used by DEV/SIT:
+#   https://api.crosswithswag.co.za/sandbox
+# Never https://api.crosswithswag.co.za (live API root).
+
+on:
+  pull_request:
+    branches: [DEV, SIT, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+
+jobs:
+  frontend-checks:
+    name: frontend-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        id: typecheck
+        continue-on-error: true
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        id: unit
+        continue-on-error: true
+        run: npm test
+
+      - name: Require typecheck and unit tests
+        if: steps.typecheck.outcome != 'success' || steps.unit.outcome != 'success'
+        run: |
+          echo "typecheck=${{ steps.typecheck.outcome }} unit=${{ steps.unit.outcome }}"
+          exit 1
+
+  mobile-smoke:
+    name: mobile-smoke
+    needs: frontend-checks
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      NEXT_PUBLIC_API_URL: https://api.crosswithswag.co.za/sandbox
+      NEXT_PUBLIC_E2E: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Guard sandbox API URL
+        run: |
+          expected='https://api.crosswithswag.co.za/sandbox'
+          live_root='https://api.crosswithswag.co.za'
+          if [ "$NEXT_PUBLIC_API_URL" != "$expected" ]; then
+            echo "CI must use $expected, got ${NEXT_PUBLIC_API_URL:-<empty>}"
+            exit 1
+          fi
+          if [ "$NEXT_PUBLIC_API_URL" = "$live_root" ]; then
+            echo "refusing live API root $live_root"
+            exit 1
+          fi
+
+      - name: Install
+        run: npm ci
+
+      - name: Build storefront
+        run: npm run build
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium and WebKit
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Mobile smoke @ 390px
+        run: npm run test:e2e:smoke
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
