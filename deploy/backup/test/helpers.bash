@@ -92,12 +92,12 @@ assert_no_secret_leak() {
 
 assert_rclone_dest() {
   local prefix="$1"
-  grep -E -q "copyto .* r2:crosswithswag-db-backups/${prefix}/" "$RCLONE_STUB_LOG"
+  grep -E -q "^copyto .* r2:crosswithswag-db-backups/${prefix}/" "$RCLONE_STUB_LOG"
 }
 
 assert_no_rclone_dest() {
   local prefix="$1"
-  ! grep -E -q "copyto .* r2:crosswithswag-db-backups/${prefix}/" "$RCLONE_STUB_LOG"
+  ! grep -E -q "^copyto .* r2:crosswithswag-db-backups/${prefix}/" "$RCLONE_STUB_LOG"
 }
 
 write_dump() {

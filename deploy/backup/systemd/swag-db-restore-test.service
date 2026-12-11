@@ -1,0 +1,14 @@
+[Unit]
+Description=Monthly restore-test of the latest daily off-site Postgres backup
+After=docker.service network-online.target
+Wants=network-online.target
+OnFailure=swag-backup-alert@%n.service
+
+[Service]
+Type=oneshot
+Nice=10
+UMask=077
+Environment=TZ=Africa/Johannesburg
+# Identity is passed at runtime only. Default path is empty on the VPS on purpose:
+# the age private key must not live here. Set SWAG_BACKUP_AGE_IDENTITY on an admin host.
+ExecStart=/usr/local/lib/crosswithswag/backup/restore-test.sh

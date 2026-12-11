@@ -1,0 +1,10 @@
+[Unit]
+Description=Email alert that %i failed
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=077
+ExecStart=/usr/local/lib/crosswithswag/backup/alert.sh %i
+# Reads /etc/crosswithswag/backup/alert.env. Never logs the API key.

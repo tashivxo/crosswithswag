@@ -31,7 +31,7 @@ case "$cmd" in
         printf '3\n'
       elif [[ "$*" == *to_regclass* ]]; then
         printf 'orders\n'
-      elif [[ "$*" == *count(*)* ]]; then
+      elif [[ "$*" == *"count(*)"* ]]; then
         printf '2\n'
       else
         printf 'ok\n'

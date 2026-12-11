@@ -38,10 +38,10 @@ put_object() {
 @test "retention selection: keeps 4 weekly, 6 monthly, 10 predeploy" {
   local i
   for i in 01 02 03 04 05 06; do
-    put_object weekly "swag-20260${i}01T000000Z.dump.age"
+    put_object weekly "swag-2026${i}01T000000Z.dump.age"
   done
   for i in 01 02 03 04 05 06 07 08; do
-    put_object monthly "swag-20260${i}01T000000Z.dump.age"
+    put_object monthly "swag-2026${i}01T000000Z.dump.age"
   done
   for i in 01 02 03 04 05 06 07 08 09 10 11 12; do
     put_object predeploy "swag-202612${i}T000000Z-pre-abc${i}.dump.age"

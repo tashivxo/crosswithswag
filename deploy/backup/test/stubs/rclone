@@ -50,12 +50,13 @@ set -- "${args[@]}"
 cmd="${1:-}"
 shift || true
 
-log "$cmd $*"
-
 if [[ "${RCLONE_STUB_FAIL:-0}" == "1" && "$cmd" == "copyto" ]]; then
+  log "FAIL $cmd $*"
   echo "rclone stub: simulated copyto failure" >&2
   exit 1
 fi
+
+log "$cmd $*"
 
 case "$cmd" in
   copyto)
