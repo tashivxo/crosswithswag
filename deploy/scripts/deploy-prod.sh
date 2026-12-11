@@ -42,6 +42,30 @@ else
   log "backup written: $BACKUP_FILE"
 fi
 
+# Ship the pre-deploy dump off-site before recreating api (fail closed).
+# Temporary escape hatch: if r2.env is absent, warn and continue so deploys
+# keep working until R2 keys are installed. Do not weaken this once keys exist.
+R2_ENV="${SWAG_BACKUP_R2_ENV:-/etc/crosswithswag/backup/r2.env}"
+BACKUP_SH="${SWAG_BACKUP_SH:-$(dirname "${BASH_SOURCE[0]}")/../backup/backup.sh}"
+INSTALLED_BACKUP_SH=/usr/local/lib/crosswithswag/backup/backup.sh
+if [ "$DRY_RUN" = "1" ]; then
+  if [ -f "$R2_ENV" ]; then
+    log "shipping off-site backup of $BACKUP_FILE"
+    printf '+ %s %s\n' "$BACKUP_SH" "$BACKUP_FILE"
+  else
+    log "WARNING: $R2_ENV is absent; skipping off-site R2 backup (temporary escape hatch until keys are installed). Deploy will continue."
+  fi
+elif [ -x "$INSTALLED_BACKUP_SH" ]; then
+  log "shipping off-site backup of $BACKUP_FILE"
+  sudo -n "$INSTALLED_BACKUP_SH" "$BACKUP_FILE" ||
+    die "off-site backup failed; aborting before api recreate"
+elif [ -f "$R2_ENV" ]; then
+  log "shipping off-site backup of $BACKUP_FILE"
+  "$BACKUP_SH" "$BACKUP_FILE" || die "off-site backup failed; aborting before api recreate"
+else
+  log "WARNING: $R2_ENV is absent; skipping off-site R2 backup (temporary escape hatch until keys are installed). Deploy will continue."
+fi
+
 prepare_worktree "$PROD_WT" "$SHA"
 run docker build -t "$IMAGE" -f "$PROD_WT/api/Dockerfile" "$PROD_WT"
 

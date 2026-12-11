@@ -1,0 +1,12 @@
+[Unit]
+Description=Prune off-site Postgres backups in Cloudflare R2
+After=network-online.target
+Wants=network-online.target
+OnFailure=swag-backup-alert@%n.service
+
+[Service]
+Type=oneshot
+Nice=10
+UMask=077
+Environment=TZ=Africa/Johannesburg
+ExecStart=/usr/local/lib/crosswithswag/backup/prune.sh

@@ -45,6 +45,6 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           # shellcheck disable=SC2016 # expansion must happen on the VPS
-          remote='d=$(mktemp -d); tar -xf - -C "$d"; rc=0; bash "$d/deploy-prod.sh" '"$SHA"' || rc=$?; rm -rf "$d"; exit "$rc"'
-          tar -C deploy/scripts -cf - lib.sh deploy-prod.sh |
+          remote='d=$(mktemp -d); tar -xf - -C "$d"; rc=0; bash "$d/scripts/deploy-prod.sh" '"$SHA"' || rc=$?; rm -rf "$d"; exit "$rc"'
+          tar -C deploy -cf - scripts/lib.sh scripts/deploy-prod.sh backup/backup.sh backup/lib.sh |
             ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_DEPLOY_USER@$VPS_HOST" "$remote"

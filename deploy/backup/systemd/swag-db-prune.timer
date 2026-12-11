@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly prune of off-site DB backups (Sunday 03:00 Africa/Johannesburg / 01:00 UTC)
+
+[Timer]
+OnCalendar=Sun *-*-* 01:00:00 UTC
+Persistent=true
+Unit=swag-db-prune.service
+
+[Install]
+WantedBy=timers.target
