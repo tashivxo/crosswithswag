@@ -225,6 +225,9 @@ type ProbeNode = {
   attrs: Map<string, string>;
   style: Record<string, string>;
   offsetHeight: number;
+  setAttribute: (k: string, v: string) => void;
+  getAttribute: (k: string) => string | null;
+  remove: () => void;
 };
 
 let domProbeNodes: ProbeNode[] = [];
