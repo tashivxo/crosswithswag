@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# Test stub: records argv and stores objects under $RCLONE_STUB_ROOT.
+set -euo pipefail
+
+log() { printf '%s\n' "$*" >>"${RCLONE_STUB_LOG:?}"; }
+
+remote_to_path() {
+  local spec="$1"
+  spec="${spec#r2:}"
+  printf '%s/%s' "${RCLONE_STUB_ROOT:?}" "$spec"
+}
+
+# Strip rclone global flags we do not care about; keep the subcommand.
+args=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --config)
+      shift 2
+      ;;
+    --quiet | -q | --checksum | --ignore-times | --no-check-dest | --s3-no-check-bucket)
+      shift
+      ;;
+    --recursive | -R | --stat | --files-only | --absolute)
+      args+=("$1")
+      shift
+      ;;
+    --include | --exclude | --filter | --min-size | --max-size)
+      args+=("$1" "$2")
+      shift 2
+      ;;
+    -*)
+      # Unknown flags must not carry secrets; drop them.
+      if [[ "$1" == *=* ]]; then
+        shift
+      else
+        shift
+        if [[ $# -gt 0 && "$1" != -* ]]; then
+          shift
+        fi
+      fi
+      ;;
+    *)
+      args+=("$1")
+      shift
+      ;;
+  esac
+done
+set -- "${args[@]}"
+
+cmd="${1:-}"
+shift || true
+
+log "$cmd $*"
+
+if [[ "${RCLONE_STUB_FAIL:-0}" == "1" && "$cmd" == "copyto" ]]; then
+  echo "rclone stub: simulated copyto failure" >&2
+  exit 1
+fi
+
+case "$cmd" in
+  copyto)
+    src="${1:?}"
+    dst="${2:?}"
+    dest="$(remote_to_path "$dst")"
+    mkdir -p "$(dirname "$dest")"
+    cp "$src" "$dest"
+    ;;
+  copy)
+    src="${1:?}"
+    dst="${2:?}"
+    if [[ "$src" == r2:* ]]; then
+      from="$(remote_to_path "$src")"
+      mkdir -p "$(dirname "$dst")"
+      if [[ -d "$from" ]]; then
+        mkdir -p "$dst"
+        cp -a "$from"/. "$dst"/
+      else
+        cp "$from" "$dst"
+      fi
+    else
+      dest="$(remote_to_path "$dst")"
+      mkdir -p "$(dirname "$dest")"
+      cp -a "$src" "$dest"
+    fi
+    ;;
+  lsjson)
+    target="${1:?}"
+    path="$(remote_to_path "$target")"
+    if [[ -f "$path" ]]; then
+      size="$(wc -c <"$path" | tr -d ' ')"
+      name="$(basename "$path")"
+      printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false}]\n' "$name" "$name" "$size"
+    elif [[ -d "$path" ]]; then
+      printf '['
+      first=1
+      shopt -s nullglob
+      for f in "$path"/*; do
+        [[ -f "$f" ]] || continue
+        size="$(wc -c <"$f" | tr -d ' ')"
+        name="$(basename "$f")"
+        if [[ $first -eq 1 ]]; then
+          first=0
+        else
+          printf ','
+        fi
+        printf '{"Path":"%s","Name":"%s","Size":%s,"IsDir":false}' "$name" "$name" "$size"
+      done
+      printf ']\n'
+    else
+      echo "rclone stub: not found: $target" >&2
+      exit 1
+    fi
+    ;;
+  lsf)
+    target="${1:?}"
+    path="$(remote_to_path "$target")"
+    if [[ -d "$path" ]]; then
+      shopt -s nullglob
+      for f in "$path"/*; do
+        [[ -e "$f" ]] || continue
+        basename "$f"
+      done
+    elif [[ -f "$path" ]]; then
+      basename "$path"
+    fi
+    ;;
+  ls | lsl)
+    target="${1:?}"
+    path="$(remote_to_path "$target")"
+    if [[ -f "$path" ]]; then
+      size="$(wc -c <"$path" | tr -d ' ')"
+      printf '%9s %s\n' "$size" "$(basename "$path")"
+    elif [[ -d "$path" ]]; then
+      shopt -s nullglob
+      for f in "$path"/*; do
+        [[ -f "$f" ]] || continue
+        size="$(wc -c <"$f" | tr -d ' ')"
+        printf '%9s %s\n' "$size" "$(basename "$f")"
+      done
+    fi
+    ;;
+  deletefile | delete)
+    target="${1:?}"
+    path="$(remote_to_path "$target")"
+    rm -f "$path"
+    ;;
+  cat)
+    target="${1:?}"
+    cat "$(remote_to_path "$target")"
+    ;;
+  *)
+    echo "rclone stub: unsupported command: $cmd" >&2
+    exit 1
+    ;;
+esac

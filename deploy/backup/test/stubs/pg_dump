@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Test stub: emit a fake custom-format dump on stdout. Never talks to Postgres.
+set -euo pipefail
+
+printf '%s\n' "$*" >>"${PG_DUMP_STUB_LOG:?}"
+
+printf 'FAKE-PG-CUSTOM-DUMP\n'
+printf 'payload-bytes-for-sha256\n'

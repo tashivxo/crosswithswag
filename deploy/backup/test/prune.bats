@@ -1,0 +1,110 @@
+#!/usr/bin/env bats
+# Retention selection for deploy/backup/prune.sh.
+
+load helpers
+
+setup() {
+  backup_test_setup
+  PRUNE_SH="$(backup_scripts_dir)/prune.sh"
+}
+
+teardown() {
+  backup_test_teardown
+}
+
+put_object() {
+  local prefix="$1" name="$2"
+  local dir="$RCLONE_STUB_ROOT/crosswithswag-db-backups/$prefix"
+  mkdir -p "$dir"
+  printf 'age-bytes-%s\n' "$name" >"$dir/$name"
+}
+
+@test "retention selection: keeps 7 newest daily backups, drops the rest" {
+  local d
+  for d in 01 02 03 04 05 06 07 08 09 10; do
+    put_object daily "swag-202612${d}T000000Z.dump.age"
+    put_object daily "swag-202612${d}T000000Z.dump.sha256"
+  done
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261210T000000Z.dump.age" ]
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261204T000000Z.dump.age" ]
+  [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261203T000000Z.dump.age" ]
+  [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261201T000000Z.dump.age" ]
+  [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261203T000000Z.dump.sha256" ]
+}
+
+@test "retention selection: keeps 4 weekly, 6 monthly, 10 predeploy" {
+  local i
+  for i in 01 02 03 04 05 06; do
+    put_object weekly "swag-20260${i}01T000000Z.dump.age"
+  done
+  for i in 01 02 03 04 05 06 07 08; do
+    put_object monthly "swag-20260${i}01T000000Z.dump.age"
+  done
+  for i in 01 02 03 04 05 06 07 08 09 10 11 12; do
+    put_object predeploy "swag-202612${i}T000000Z-pre-abc${i}.dump.age"
+  done
+
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/weekly/swag-20260601T000000Z.dump.age" ]
+  [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/weekly/swag-20260201T000000Z.dump.age" ]
+
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/monthly/swag-20260801T000000Z.dump.age" ]
+  [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/monthly/swag-20260201T000000Z.dump.age" ]
+
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/predeploy/swag-20261212T000000Z-pre-abc12.dump.age" ]
+  [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/predeploy/swag-20261202T000000Z-pre-abc02.dump.age" ]
+}
+
+@test "dry-run does not delete objects" {
+  put_object daily "swag-20261201T000000Z.dump.age"
+  put_object daily "swag-20261202T000000Z.dump.age"
+  put_object daily "swag-20261203T000000Z.dump.age"
+  put_object daily "swag-20261204T000000Z.dump.age"
+  put_object daily "swag-20261205T000000Z.dump.age"
+  put_object daily "swag-20261206T000000Z.dump.age"
+  put_object daily "swag-20261207T000000Z.dump.age"
+  put_object daily "swag-20261208T000000Z.dump.age"
+
+  run "$PRUNE_SH" --dry-run
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"would delete"* || "$output" == *"dry-run"* || "$output" == *"DRY"* ]]
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261201T000000Z.dump.age" ]
+  ! grep -q '^deletefile ' "$RCLONE_STUB_LOG"
+  ! grep -q '^delete ' "$RCLONE_STUB_LOG"
+}
+
+@test "does not delete objects that do not match the naming pattern" {
+  put_object daily "swag-20261201T000000Z.dump.age"
+  put_object daily "README.txt"
+  put_object daily "random-backup.age"
+  put_object daily "swag-not-a-timestamp.dump.age"
+
+  # 8 matching dailies so something would be pruned if README were counted.
+  local d
+  for d in 02 03 04 05 06 07 08 09; do
+    put_object daily "swag-202612${d}T000000Z.dump.age"
+  done
+
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/README.txt" ]
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/random-backup.age" ]
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-not-a-timestamp.dump.age" ]
+}
+
+@test "missing r2.env escape hatch: prune warns and exits 0" {
+  rm -f "$SWAG_BACKUP_ETC/r2.env"
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"WARNING"* ]]
+  [[ "$output" == *"r2.env"* ]]
+}
