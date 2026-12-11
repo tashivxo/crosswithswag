@@ -35,3 +35,8 @@ api/target/
 *.jar
 deploy/tags.env
 deploy/api-sandbox.env
+
+# Postgres dumps and age ciphertext — never commit
+*.dump
+*.dump.age
+*.dump.sha256
