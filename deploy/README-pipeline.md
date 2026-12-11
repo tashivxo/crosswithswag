@@ -16,7 +16,7 @@ Pipeline files are linted by `pipeline-lint.yml` (actionlint, shellcheck, `deplo
 - Tags live in `deploy/tags.env` (non-secret, gitignored; template `deploy/tags.env.example`).
 - Sandbox builds from the worktree `/opt/crosswithswag-sandbox`, production from `/opt/crosswithswag-prod`. `/opt/crosswithswag` is only the git object store plus the home of `deploy/api.env`, `deploy/api-sandbox.env`, `deploy/tags.env`. Nothing is ever built from it, so checking out DEV there can no longer leak into the live container.
 - `deploy-sandbox.sh <sha>` only runs `up -d --no-deps api-sandbox`. `deploy-prod.sh <sha>` only runs `up -d --no-deps --force-recreate api`.
-- `deploy-prod.sh` refuses a sha not contained in `origin/main`, takes a `pg_dump -Fc` backup (to `/opt/crosswithswag-backups`) before recreating, and restores the previous `API_TAG` if live health fails within about 3 minutes.
+- `deploy-prod.sh` refuses a sha not contained in `origin/main`, takes a `pg_dump -Fc` backup (to `/opt/crosswithswag-backups`) before recreating, ships that dump off-site to R2 (fail closed; missing `r2.env` is a temporary escape hatch), and restores the previous `API_TAG` if live health fails within about 3 minutes. See [`docs/runbooks/db-backups.md`](../docs/runbooks/db-backups.md).
 - The workflows stream the scripts from the checked-out commit over SSH, so the VPS copy of the scripts is not trusted or needed.
 - `DRY_RUN=1 deploy/scripts/deploy-prod.sh <sha>` prints the commands instead of running them.
 
