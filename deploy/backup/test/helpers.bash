@@ -259,5 +259,7 @@ make_symlink() {
 
 assert_backup_error() {
   local needle="$1"
+  # bats `run` sets $output; shellcheck cannot see that.
+  # shellcheck disable=SC2154
   printf '%s\n' "$output" | grep -F -q -- "[swag-backup] ERROR: ${needle}"
 }
