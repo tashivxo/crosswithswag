@@ -24,7 +24,6 @@ fi
 
 acquire_lock
 export_rclone_env
-: >"${TMPDIR:-/tmp}/.rclone-empty" 2>/dev/null || true
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/swag-prune.XXXXXX")"
 chmod 700 "$WORK"
 : >"$WORK/rclone.conf"
@@ -45,8 +44,10 @@ delete_pair() {
     return 0
   fi
   rclone deletefile "$dest_age"
-  # Sidecar may be absent on older uploads; ignore a missing sha256.
-  rclone deletefile "$dest_sha" 2>/dev/null || true
+  # Sidecar may be absent on older uploads; a missing object is not a prune failure.
+  if rclone lsjson "$dest_sha" >/dev/null 2>&1; then
+    rclone deletefile "$dest_sha"
+  fi
   log "deleted ${prefix}/${age_name}"
 }
 
@@ -54,7 +55,7 @@ prune_prefix() {
   local prefix="$1" keep="$2" pattern="$3"
   local -a names=()
   local listing name i
-  listing="$(rclone lsf "$(printf '%s:%s/%s/' "$REMOTE_NAME" "$BUCKET" "$prefix")" || true)"
+  listing="$(rclone lsf "$(printf '%s:%s/%s/' "$REMOTE_NAME" "$BUCKET" "$prefix")")"
   if [[ -z "$listing" ]]; then
     log "nothing in ${prefix}/"
     return 0
