@@ -117,7 +117,7 @@ From a checkout that contains `deploy/backup/` (after this branch is on the VPS,
 sudo bash deploy/backup/install.sh
 ```
 
-Idempotent. Installs `age` / `rclone` if missing (`env DEBIAN_FRONTEND=noninteractive apt-get …`, then verifies both are on `PATH` and exits non-zero if not), systemd timers, `/etc/crosswithswag/backup` mode 700, empty `r2.env` mode 600 if absent, and a sudoers drop-in (validated with `visudo -cf` on a temp file, then installed mode 0440) so `deploy` can run `/usr/local/lib/crosswithswag/backup/backup.sh` as root with **only** `--ship-existing` or a `SWAG_BACKUP_DIR/swag-*.dump` path (so deploys can ship dumps without reading `r2.env`). Re-run after backup script changes.
+Idempotent. Installs `age` / `rclone` if missing (`env DEBIAN_FRONTEND=noninteractive apt-get …`, then verifies both are on `PATH` and exits non-zero if not), systemd timers, `/etc/crosswithswag/backup` mode 700, empty `r2.env` mode 600 if absent, and a sudoers drop-in (validated with `visudo -cf` on a temp file, then installed mode 0440) so `deploy` can run `/usr/local/lib/crosswithswag/backup/backup.sh` as root with `--ship-existing` or a dump argument that matches the sudoers glob `$BACKUP_DIR/swag-*.dump`. That glob is **not** a path sandbox (`*` matches `/` and spaces). The real guarantee is in `backup.sh`: it resolves the dump with `realpath -e`, requires the result to sit directly under `BACKUP_DIR`, requires the basename to match `^swag-[A-Za-z0-9T._-]+\.dump$`, and rejects extra arguments and unknown flags. Re-run after backup script changes.
 
 ### 6. Ship dumps that already sit on the VPS (once)
 
@@ -144,8 +144,11 @@ Work on an admin machine (or a throwaway container host) that has the **private*
    # shellcheck source=deploy/backup/lib.sh
    . /path/to/crosswithswag/deploy/backup/lib.sh
    export_rclone_env
-   : > /tmp/rclone-empty.conf
-   export RCLONE_CONFIG=/tmp/rclone-empty.conf
+   rclone_conf="$(mktemp "${TMPDIR:-/tmp}/rclone-empty.XXXXXX")"
+   : >"$rclone_conf"
+   chmod 600 "$rclone_conf"
+   export RCLONE_CONFIG="$rclone_conf"
+   trap 'rm -f "$rclone_conf"' EXIT
    ```
 
 2. List prefixes and pick a ciphertext (remote name defaults to `r2`):
@@ -211,10 +214,12 @@ systemctl status swag-db-backup.timer swag-db-backup.service
 journalctl -u swag-db-backup.service -n 50 --no-pager
 ```
 
+`backup.sh` invokes rclone with no `--log-level` / `-v` (rclone default **NOTICE**). R2 501 retries are logged at ERROR/NOTICE, so they appear in the journal at that default; do not raise rclone verbosity for this check.
+
 Confirm the rclone 501 retries are gone (should print nothing after a successful upload):
 
 ```bash
-journalctl -u swag-db-backup.service --no-pager | grep -i NotImplemented
+journalctl -u swag-db-backup.service -o cat --no-pager | grep -i NotImplemented
 ```
 
 Confirm objects appear in R2. Load credentials through `lib.sh` so keys are not pasted into the shell history as `export` lines (`set +x`; do not `echo` env):
@@ -226,8 +231,11 @@ sudo bash -c '
   set +x
   . /usr/local/lib/crosswithswag/backup/lib.sh
   export_rclone_env
-  : > /tmp/rclone-empty.conf && chmod 600 /tmp/rclone-empty.conf
-  export RCLONE_CONFIG=/tmp/rclone-empty.conf
+  rclone_conf="$(mktemp "${TMPDIR:-/tmp}/rclone-empty.XXXXXX")"
+  : >"$rclone_conf"
+  chmod 600 "$rclone_conf"
+  export RCLONE_CONFIG="$rclone_conf"
+  trap "rm -f \"$rclone_conf\"" EXIT
   rclone lsf r2:crosswithswag-db-backups/daily/
   rclone lsf r2:crosswithswag-db-backups/predeploy/
 '

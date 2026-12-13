@@ -33,7 +33,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 delete_pair() {
   local prefix="$1" age_name="$2"
-  local stem sha_name dest_age dest_sha
+  local stem sha_name dest_age dest_sha listing
   stem="${age_name%.age}"
   sha_name="${stem}.sha256"
   dest_age="$(remote_path "$prefix" "$age_name")"
@@ -44,8 +44,11 @@ delete_pair() {
     return 0
   fi
   rclone deletefile "$dest_age"
-  # Sidecar may be absent on older uploads; a missing object is not a prune failure.
-  if rclone lsjson "$dest_sha" >/dev/null 2>&1; then
+  # Empty lsjson (`[]`) means the sidecar is absent (older uploads). A non-zero
+  # rclone exit is an error and must fail the prune (set -e), not look like
+  # "no sidecar".
+  listing="$(rclone lsjson "$dest_sha")"
+  if [[ -n "$listing" && "$listing" != "[]" ]]; then
     rclone deletefile "$dest_sha"
   fi
   log "deleted ${prefix}/${age_name}"

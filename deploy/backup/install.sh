@@ -77,6 +77,8 @@ fi
 
 # Let the deploy user ship a dump as root so r2.env can stay mode 600.
 # Validate the temp file before installing it; a bad drop-in in sudoers.d is live immediately.
+# The dump-path glob is not a sandbox (`*` matches `/` and spaces); backup.sh
+# realpath-checks the argument.
 cleanup_sudoers_tmp() { rm -f "${SUDOERS_TMP:-}"; }
 if [[ -d "$(dirname "$SUDOERS_FILE")" ]]; then
   command -v visudo >/dev/null 2>&1 || {

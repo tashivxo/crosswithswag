@@ -96,10 +96,26 @@ nightly() {
   log "nightly backup shipped (${prefixes[*]})"
 }
 
-ship_file() {
+# Sudoers `swag-*.dump` is not a sandbox (`*` matches `/` and spaces). Resolve
+# the path and require a dump file directly under BACKUP_DIR.
+validate_dump_path() {
   local dump="$1"
-  [[ -f "$dump" ]] || die "dump not found"
-  [[ -s "$dump" ]] || die "dump is empty"
+  local dump_real dir_real base
+  local name_re='^swag-[A-Za-z0-9T._-]+\.dump$'
+  [[ -n "$dump" ]] || die "dump path is empty"
+  command -v realpath >/dev/null 2>&1 || die "realpath is required to validate dump paths"
+  dump_real="$(realpath -e -- "$dump")" || die "dump not found: ${dump}"
+  dir_real="$(realpath -e -- "$BACKUP_DIR")" || die "BACKUP_DIR does not exist: ${BACKUP_DIR}"
+  [[ "$(dirname "$dump_real")" == "$dir_real" ]] || die "dump must be directly under ${dir_real}"
+  base="$(basename "$dump_real")"
+  [[ "$base" =~ $name_re ]] || die "dump basename must match ${name_re}: ${base}"
+  [[ -s "$dump_real" ]] || die "dump is empty"
+  printf '%s\n' "$dump_real"
+}
+
+ship_file() {
+  local dump
+  dump="$(validate_dump_path "$1")"
   prepare_work
   ship_encrypted "$dump" predeploy
   mark_shipped "$(basename "$dump")"
@@ -130,10 +146,12 @@ main() {
   acquire_lock
   case "${1:-}" in
     -h | --help)
+      [[ $# -eq 1 ]] || die "unexpected extra arguments"
       printf 'usage: backup.sh [--ship-existing | <file.dump>]\n'
       exit 0
       ;;
     --ship-existing)
+      [[ $# -eq 1 ]] || die "unexpected extra arguments"
       if skip_if_r2_unconfigured; then
         exit 0
       fi
@@ -149,6 +167,7 @@ main() {
       die "unknown option: $1"
       ;;
     *)
+      [[ $# -eq 1 ]] || die "unexpected extra arguments"
       if skip_if_r2_unconfigured; then
         exit 0
       fi
