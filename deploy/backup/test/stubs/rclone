@@ -4,6 +4,9 @@ set -euo pipefail
 
 log() { printf '%s\n' "$*" >>"${RCLONE_STUB_LOG:?}"; }
 
+# Record non-secret R2 remote flags (never keys, endpoint, or account id).
+log "env RCLONE_CONFIG_R2_TYPE=${RCLONE_CONFIG_R2_TYPE-} RCLONE_CONFIG_R2_PROVIDER=${RCLONE_CONFIG_R2_PROVIDER-} RCLONE_CONFIG_R2_NO_CHECK_BUCKET=${RCLONE_CONFIG_R2_NO_CHECK_BUCKET-} RCLONE_CONFIG_R2_NO_HEAD=${RCLONE_CONFIG_R2_NO_HEAD-}"
+
 remote_to_path() {
   local spec="$1"
   spec="${spec#r2:}"

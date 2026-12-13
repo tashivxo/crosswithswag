@@ -151,6 +151,14 @@ teardown() {
   [ "$third_copyto" -lt 4 ]
 }
 
+@test "rclone R2 remote is Cloudflare with no_check_bucket and no_head" {
+  export SWAG_BACKUP_NOW=2026-12-11
+  run "$BACKUP_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  assert_rclone_r2_compat_env
+}
+
 @test "nightly dump is read-only against swag-postgres and the live swag database" {
   export SWAG_BACKUP_NOW=2026-12-11
   run "$BACKUP_SH"

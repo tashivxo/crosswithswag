@@ -17,6 +17,7 @@ backup_test_setup() {
   local here
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+  export SWAG_BACKUP_TEST_ORIG_PATH="${SWAG_BACKUP_TEST_ORIG_PATH:-$PATH}"
   TEST_ROOT="$(mktemp -d "${BATS_TEST_TMPDIR:-/tmp}/swag-backup.XXXXXX")"
   export TEST_ROOT
   export SWAG_BACKUP_ETC="$TEST_ROOT/etc"
@@ -59,9 +60,93 @@ EOF
 }
 
 backup_test_teardown() {
-  if [[ -n "${TEST_ROOT:-}" && -d "${TEST_ROOT:-}" ]]; then
-    rm -rf "$TEST_ROOT"
+  if [[ -n "${SWAG_BACKUP_TEST_ORIG_PATH:-}" ]]; then
+    export PATH="$SWAG_BACKUP_TEST_ORIG_PATH"
   fi
+  if [[ -n "${TEST_ROOT:-}" && -d "${TEST_ROOT:-}" ]]; then
+    # install_test_setup puts a PATH shim dir inside TEST_ROOT; do not
+    # resolve `rm` from that dir while deleting it.
+    /bin/rm -rf "$TEST_ROOT"
+  fi
+}
+
+# Isolated PATH for install.sh: fake uid 0, stub apt-get/id, no age/rclone on PATH.
+install_test_setup() {
+  local cmd src bin
+  export SWAG_BACKUP_TEST_ORIG_PATH="${SWAG_BACKUP_TEST_ORIG_PATH:-$PATH}"
+  TEST_ROOT="$(mktemp -d "${BATS_TEST_TMPDIR:-/tmp}/swag-backup-install.XXXXXX")"
+  export TEST_ROOT
+  export SWAG_BACKUP_ETC="$TEST_ROOT/etc"
+  export SWAG_BACKUP_INSTALL_DIR="$TEST_ROOT/dest"
+  export SWAG_BACKUP_DIR="$TEST_ROOT/backups"
+  export APT_GET_STUB_LOG="$TEST_ROOT/apt-get.log"
+  export SUDO_STUB_LOG="$TEST_ROOT/sudo.log"
+  export ID_STUB_UID="${ID_STUB_UID:-0}"
+
+  bin="$TEST_ROOT/bin"
+  mkdir -p "$bin" "$SWAG_BACKUP_ETC" "$SWAG_BACKUP_INSTALL_DIR" "$SWAG_BACKUP_DIR"
+  : >"$APT_GET_STUB_LOG"
+  : >"$SUDO_STUB_LOG"
+
+  # Real tools the installer and bats assertions may call. Omit age and rclone
+  # so install.sh takes the "package missing" path.
+  for cmd in env bash mkdir chmod rm cat mktemp install true false printf \
+    basename dirname pwd head tee touch grep sed awk cut tr wc sort find \
+    uname ls mv cp ln sleep date getent; do
+    src="$(command -v "$cmd" 2>/dev/null || true)"
+    if [[ -n "$src" && -e "$src" && ! -e "$bin/$cmd" ]]; then
+      ln -s "$src" "$bin/$cmd"
+    fi
+  done
+
+  cat >"$bin/id" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "-u" ]]; then
+  printf '%s\n' "${ID_STUB_UID:-0}"
+  exit 0
+fi
+printf 'id stub: unsupported: %s\n' "$*" >&2
+exit 1
+EOF
+  chmod +x "$bin/id"
+
+  cat >"$bin/apt-get" <<'EOF'
+#!/usr/bin/env bash
+{
+  printf 'DEBIAN_FRONTEND=%s\n' "${DEBIAN_FRONTEND-UNSET}"
+  printf 'argv:%s\n' "$(printf ' %s' "$@")"
+} >>"${APT_GET_STUB_LOG:?}"
+exit 0
+EOF
+  chmod +x "$bin/apt-get"
+
+  cat >"$bin/sudo" <<'EOF'
+#!/usr/bin/env bash
+printf 'sudo:%s\n' "$(printf ' %s' "$@")" >>"${SUDO_STUB_LOG:?}"
+exec "$@"
+EOF
+  chmod +x "$bin/sudo"
+
+  cat >"$bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+  chmod +x "$bin/systemctl"
+
+  cat >"$bin/visudo" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+  chmod +x "$bin/visudo"
+
+  export PATH="$bin"
+  umask 077
+}
+
+assert_rclone_r2_compat_env() {
+  grep -q 'RCLONE_CONFIG_R2_PROVIDER=Cloudflare' "$RCLONE_STUB_LOG"
+  grep -q 'RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true' "$RCLONE_STUB_LOG"
+  grep -q 'RCLONE_CONFIG_R2_NO_HEAD=true' "$RCLONE_STUB_LOG"
 }
 
 # Distinctive values that must never appear in command output or stub argv logs.
