@@ -88,6 +88,10 @@ export_rclone_env() {
   export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$secret"
   export RCLONE_CONFIG_R2_ENDPOINT="https://${account}.r2.cloudflarestorage.com"
   export RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
+  # rclone 1.60 HEADs the new object with ?versionId= after PUT; R2 does not
+  # implement object versioning and returns 501 NotImplemented. The upload
+  # already succeeded, so the retry looks like a pass. Skip that HEAD.
+  export RCLONE_CONFIG_R2_NO_HEAD=true
   export RCLONE_CONFIG_R2_ACL=private
   unset account key secret
 }

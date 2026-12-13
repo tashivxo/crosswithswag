@@ -27,7 +27,12 @@ install_pkg_if_missing() {
   fi
   log "installing package $pkg"
   run apt-get update -qq
-  run DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg"
+  # As root, run() execs args directly — `DEBIAN_FRONTEND=... apt-get` is not a command.
+  run env DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg"
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    printf '[swag-backup-install] ERROR: %s is not on PATH after installing package %s\n' "$cmd" "$pkg" >&2
+    exit 1
+  fi
 }
 
 install_pkg_if_missing age age

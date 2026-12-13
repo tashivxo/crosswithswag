@@ -90,6 +90,8 @@ sudo chmod 600 /etc/crosswithswag/backup/r2.env
 
 Endpoint used by rclone: `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`.
 
+rclone talks to R2 as S3 with `provider=Cloudflare`, `no_check_bucket=true` (bucket-scoped tokens cannot HeadBucket/CreateBucket), and `no_head=true`. Without `no_head`, Debian/Ubuntu rclone 1.60 HEADs each new object with `?versionId=` after PUT; R2 does not implement object versioning and returns **501 NotImplemented**, then the retry succeeds because the object is already there.
+
 ### 4. Failure email (optional but recommended)
 
 ```bash
@@ -112,7 +114,7 @@ From a checkout that contains `deploy/backup/` (after this branch is on the VPS,
 sudo bash deploy/backup/install.sh
 ```
 
-Idempotent. Installs `age` / `rclone` if missing, systemd timers, `/etc/crosswithswag/backup` mode 700, empty `r2.env` mode 600 if absent, and a sudoers drop-in so `deploy` can run `/usr/local/lib/crosswithswag/backup/backup.sh` as root (so deploys can ship dumps without reading `r2.env`). Re-run after backup script changes.
+Idempotent. Installs `age` / `rclone` if missing (`env DEBIAN_FRONTEND=noninteractive apt-get …`, then verifies both are on `PATH` and exits non-zero if not), systemd timers, `/etc/crosswithswag/backup` mode 700, empty `r2.env` mode 600 if absent, and a sudoers drop-in so `deploy` can run `/usr/local/lib/crosswithswag/backup/backup.sh` as root (so deploys can ship dumps without reading `r2.env`). Re-run after backup script changes.
 
 ### 6. Ship dumps that already sit on the VPS (once)
 
