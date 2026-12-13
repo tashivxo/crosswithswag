@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Test stub: "encrypt" by prefixing AGE-STUB, "decrypt" by stripping it.
+set -euo pipefail
+
+printf '%s\n' "$*" >>"${AGE_STUB_LOG:?}"
+
+mode="encrypt"
+identity=""
+recipient=""
+output=""
+input=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -d)
+      mode="decrypt"
+      shift
+      ;;
+    -i)
+      identity="$2"
+      shift 2
+      ;;
+    -R)
+      recipient="$2"
+      shift 2
+      ;;
+    -o)
+      output="$2"
+      shift 2
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      echo "age stub: unknown flag $1" >&2
+      exit 1
+      ;;
+    *)
+      input="$1"
+      shift
+      ;;
+  esac
+done
+
+if [[ $# -gt 0 && -z "$input" ]]; then
+  input="$1"
+fi
+
+read_input() {
+  if [[ -n "$input" ]]; then
+    cat "$input"
+  else
+    cat
+  fi
+}
+
+write_output() {
+  if [[ -n "$output" ]]; then
+    cat >"$output"
+  else
+    cat
+  fi
+}
+
+if [[ "$mode" == "encrypt" ]]; then
+  if [[ -z "$recipient" || ! -f "$recipient" ]]; then
+    echo "age stub: recipient file required" >&2
+    exit 1
+  fi
+  {
+    printf 'AGE-STUB-ENCRYPTED\n'
+    read_input
+  } | write_output
+  exit 0
+fi
+
+if [[ -z "$identity" || ! -f "$identity" ]]; then
+  echo "age stub: identity file required for decrypt" >&2
+  exit 1
+fi
+
+{
+  if [[ -n "$input" ]]; then
+    tail -n +2 "$input"
+  else
+    tail -n +2
+  fi
+} | write_output

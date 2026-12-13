@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Test stub: dump via exec on swag-postgres; restore-test uses a throwaway container.
+set -euo pipefail
+
+log() { printf '%s\n' "$*" >>"${DOCKER_STUB_LOG:?}"; }
+
+log "$*"
+
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  exec)
+    container="${1:-}"
+    shift || true
+    if [[ "$container" == "swag-postgres" ]]; then
+      # Live dump path: emit a custom-format-looking blob via host pg_dump stub.
+      pg_dump -Fc
+      exit 0
+    fi
+    # Throwaway restore container: record and succeed.
+    if [[ "${1:-}" == "pg_isready" ]] || [[ "$*" == *pg_isready* ]]; then
+      exit 0
+    fi
+    if [[ "$*" == *pg_restore* ]]; then
+      exit 0
+    fi
+    if [[ "$*" == *psql* ]]; then
+      # Minimal sanity-check results: table count and optional orders/products.
+      if [[ "$*" == *information_schema.tables* ]]; then
+        printf '3\n'
+      elif [[ "$*" == *to_regclass* ]]; then
+        printf 'orders\n'
+      elif [[ "$*" == *"count(*)"* ]]; then
+        printf '2\n'
+      else
+        printf 'ok\n'
+      fi
+      exit 0
+    fi
+    exit 0
+    ;;
+  run)
+    # Print a fake container id on stdout the way docker run -d does.
+    printf 'swagrestore%05d\n' "$$"
+    ;;
+  rm | network | inspect | logs | cp | stop | kill)
+    exit 0
+    ;;
+  *)
+    exit 0
+    ;;
+esac

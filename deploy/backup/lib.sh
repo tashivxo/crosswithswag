@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# Shared helpers for off-site DB backup scripts. Source, do not execute.
+# Never print secret values. Never enable xtrace while credentials are in env.
+# shellcheck shell=bash disable=SC2034
+set -euo pipefail
+set +x
+umask 077
+
+ETC="${SWAG_BACKUP_ETC:-/etc/crosswithswag/backup}"
+BACKUP_DIR="${SWAG_BACKUP_DIR:-/opt/crosswithswag-backups}"
+LOCK="${SWAG_BACKUP_LOCK:-/run/lock/crosswithswag-db-backup.lock}"
+SHIPPED="${SWAG_BACKUP_SHIPPED:-$BACKUP_DIR/.shipped}"
+R2_ENV="${SWAG_BACKUP_R2_ENV:-$ETC/r2.env}"
+RECIPIENT="${SWAG_BACKUP_RECIPIENT:-$ETC/age-recipient.txt}"
+ALERT_ENV="${SWAG_BACKUP_ALERT_ENV:-$ETC/alert.env}"
+BUCKET="${SWAG_BACKUP_R2_BUCKET:-crosswithswag-db-backups}"
+CONTAINER="${SWAG_BACKUP_DB_CONTAINER:-swag-postgres}"
+DB_NAME="${SWAG_BACKUP_DB_NAME:-swag}"
+TZ_NAME="${SWAG_BACKUP_TZ:-Africa/Johannesburg}"
+REMOTE_NAME="${SWAG_BACKUP_R2_REMOTE:-r2}"
+
+KEEP_DAILY="${SWAG_BACKUP_KEEP_DAILY:-7}"
+KEEP_WEEKLY="${SWAG_BACKUP_KEEP_WEEKLY:-4}"
+KEEP_MONTHLY="${SWAG_BACKUP_KEEP_MONTHLY:-6}"
+KEEP_PREDEPLOY="${SWAG_BACKUP_KEEP_PREDEPLOY:-10}"
+
+PATTERN_NIGHTLY='^swag-[0-9]{8}T[0-9]{6}Z\.dump\.age$'
+PATTERN_PREDEPLOY='^swag-[0-9]{8}T[0-9]{6}Z-pre-[0-9a-f]+\.dump\.age$'
+
+log() { printf '[swag-backup] %s\n' "$*"; }
+warn() { printf '[swag-backup] WARNING: %s\n' "$*" >&2; }
+die() {
+  printf '[swag-backup] ERROR: %s\n' "$*" >&2
+  exit 1
+}
+
+# Temporary escape hatch: missing or empty R2 credentials. Returns 0 if we should skip.
+r2_credentials_ready() {
+  set +x
+  if [[ ! -f "$R2_ENV" ]]; then
+    return 1
+  fi
+  local account key secret
+  account="$(r2_env_get R2_ACCOUNT_ID)"
+  key="$(r2_env_get R2_ACCESS_KEY_ID)"
+  secret="$(r2_env_get R2_SECRET_ACCESS_KEY)"
+  [[ -n "$account" && -n "$key" && -n "$secret" ]]
+}
+
+r2_env_get() {
+  set +x
+  local want="$1" line key value
+  [[ -f "$R2_ENV" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    case "$line" in
+      '' | \#*) continue ;;
+    esac
+    key="${line%%=*}"
+    value="${line#*=}"
+    key="${key%"${key##*[![:space:]]}"}"
+    key="${key#"${key%%[![:space:]]*}"}"
+    if [[ "$key" == "$want" ]]; then
+      printf '%s' "$value"
+      return 0
+    fi
+  done <"$R2_ENV"
+}
+
+skip_if_r2_unconfigured() {
+  if r2_credentials_ready; then
+    return 1
+  fi
+  warn "$R2_ENV is absent or has empty R2_* keys; skipping off-site backup (temporary escape hatch until keys are installed)."
+  return 0
+}
+
+# Load R2 credentials into rclone env vars only. Never writes a config that contains secrets.
+export_rclone_env() {
+  set +x
+  r2_credentials_ready || die "R2 credentials are not ready"
+  local account key secret
+  account="$(r2_env_get R2_ACCOUNT_ID)"
+  key="$(r2_env_get R2_ACCESS_KEY_ID)"
+  secret="$(r2_env_get R2_SECRET_ACCESS_KEY)"
+  export RCLONE_CONFIG_R2_TYPE=s3
+  export RCLONE_CONFIG_R2_PROVIDER=Cloudflare
+  export RCLONE_CONFIG_R2_ACCESS_KEY_ID="$key"
+  export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$secret"
+  export RCLONE_CONFIG_R2_ENDPOINT="https://${account}.r2.cloudflarestorage.com"
+  export RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
+  export RCLONE_CONFIG_R2_ACL=private
+  unset account key secret
+}
+
+acquire_lock() {
+  local dir
+  dir="$(dirname "$LOCK")"
+  mkdir -p "$dir"
+  exec 9>"$LOCK"
+  flock -n 9 || die "another backup run holds $LOCK"
+}
+
+utc_stamp() {
+  date -u +%Y%m%dT%H%M%SZ
+}
+
+# Print destination prefixes for a nightly dump (one per line): daily, plus weekly on Sunday, monthly on the 1st.
+# Date selection uses Africa/Johannesburg so the 02:00 SAST timer lands on the intended calendar day.
+nightly_prefixes() {
+  local now="${SWAG_BACKUP_NOW:-now}"
+  local dow dom
+  dow="$(TZ="$TZ_NAME" date -d "$now" +%u)"
+  dom="$(TZ="$TZ_NAME" date -d "$now" +%d)"
+  printf '%s\n' daily
+  if [[ "$dow" == "7" ]]; then
+    printf '%s\n' weekly
+  fi
+  if [[ "$dom" == "01" ]]; then
+    printf '%s\n' monthly
+  fi
+}
+
+remote_path() {
+  local prefix="$1" name="$2"
+  printf '%s:%s/%s/%s' "$REMOTE_NAME" "$BUCKET" "$prefix" "$name"
+}
+
+# copyto + size verify. Destination is the rclone remote path (no secrets).
+upload_and_verify() {
+  set +x
+  local src="$1" dest="$2"
+  local local_size remote_size
+  [[ -s "$src" ]] || die "refusing to upload empty file"
+  rclone copyto "$src" "$dest"
+  local_size="$(wc -c <"$src" | tr -d ' ')"
+  remote_size="$(rclone lsjson "$dest" | sed -n 's/.*"Size":[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n1)"
+  if [[ -z "$remote_size" || "$remote_size" != "$local_size" ]]; then
+    die "upload verify failed (size mismatch or missing object)"
+  fi
+}
+
+mark_shipped() {
+  local base="$1"
+  local tmp dir
+  dir="$(dirname "$SHIPPED")"
+  mkdir -p "$dir"
+  tmp="$(mktemp "$SHIPPED.XXXXXX")"
+  if [[ -f "$SHIPPED" ]]; then
+    cat "$SHIPPED" >"$tmp"
+  fi
+  printf '%s\n' "$base" >>"$tmp"
+  mv "$tmp" "$SHIPPED"
+}
+
+already_shipped() {
+  local base="$1"
+  [[ -f "$SHIPPED" ]] && grep -Fxq "$base" "$SHIPPED"
+}
