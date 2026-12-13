@@ -33,7 +33,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 delete_pair() {
   local prefix="$1" age_name="$2"
-  local stem sha_name dest_age dest_sha listing
+  local stem sha_name dest_age dest_sha listing has_sidecar
   stem="${age_name%.age}"
   sha_name="${stem}.sha256"
   dest_age="$(remote_path "$prefix" "$age_name")"
@@ -43,12 +43,17 @@ delete_pair() {
     log "would delete ${prefix}/${sha_name}"
     return 0
   fi
-  rclone deletefile "$dest_age"
-  # rclone 1.60.1 pretty-prints an empty listing as '[' and ']' on separate
-  # lines, not `[]`. Detect a real object by a "Name" key. A non-zero rclone
-  # exit is an error (set -e). deletefile is only for a confirmed-present sidecar.
+  # Check the sidecar first so a listing error cannot leave an orphan .age
+  # half-deleted. rclone 1.60.1 pretty-prints an empty listing as '[' and ']'
+  # on separate lines, not `[]`. Detect a real object by a "Name" key. An
+  # orphan .age with no sidecar is still deleted (confirmed-absent sidecar).
   listing="$(rclone lsjson "$dest_sha")"
+  has_sidecar=0
   if grep -Fq '"Name"' <<<"$listing"; then
+    has_sidecar=1
+  fi
+  rclone deletefile "$dest_age"
+  if [[ "$has_sidecar" -eq 1 ]]; then
     rclone deletefile "$dest_sha"
   fi
   log "deleted ${prefix}/${age_name}"

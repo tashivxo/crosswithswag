@@ -117,7 +117,7 @@ From a checkout that contains `deploy/backup/` (after this branch is on the VPS,
 sudo bash deploy/backup/install.sh
 ```
 
-Idempotent. Installs `age` / `rclone` if missing (`env DEBIAN_FRONTEND=noninteractive apt-get …`, then verifies both are on `PATH` and exits non-zero if not), systemd timers, `/etc/crosswithswag/backup` mode 700, empty `r2.env` mode 600 if absent, and a sudoers drop-in (validated with `visudo -cf` on a temp file, then installed mode 0440) so `deploy` can run `/usr/local/lib/crosswithswag/backup/backup.sh` as root with `--ship-existing` or a dump argument that matches the sudoers glob `$BACKUP_DIR/swag-*.dump`. That glob is **not** a path sandbox (`*` matches `/` and spaces). The real guarantee is in `backup.sh`: the given path must be a regular file (not a symlink or directory) before resolve; `realpath -e` must land directly under `BACKUP_DIR`; the basename must match `^swag-[A-Za-z0-9T._-]+\.dump$`; extra arguments, unknown flags, and an empty-string argument are rejected. `--ship-existing` runs every candidate through the same `validate_dump_path`. Hash and ciphertext are produced from one opened fd so a later symlink swap is not uploaded. Re-run after backup script changes.
+Idempotent. Installs `age` / `rclone` if missing (`env DEBIAN_FRONTEND=noninteractive apt-get …`, then verifies both are on `PATH` and exits non-zero if not), systemd timers, `/etc/crosswithswag/backup` mode 700, empty `r2.env` mode 600 if absent, and a sudoers drop-in (validated with `visudo -cf` on a temp file, then installed mode 0440) so `deploy` can run `/usr/local/lib/crosswithswag/backup/backup.sh` as root with `--ship-existing` or a dump argument that matches the sudoers glob `$BACKUP_DIR/swag-*.dump`. That glob is **not** a path sandbox (`*` matches `/` and spaces). The real guarantee is in `backup.sh`: an explicit dump path must be a regular file (not a symlink or directory) before resolve; `realpath -e` must land directly under `BACKUP_DIR`; the basename must match `^swag-[A-Za-z0-9T._-]+\.dump$`; extra arguments, unknown flags, and an empty-string argument are rejected. `--ship-existing` skips empty `swag-*.dump` files quietly (`deploy-prod.sh` can leave zero-byte files) and skips symlinks, directories, and badly named entries with a WARNING that names the file and the reason; it continues with the rest and exits non-zero only if a valid dump failed to ship. A single explicit dump-path argument still fails hard when invalid. Hash and ciphertext are produced from one opened fd (a plaintext temp copy under `$TMPDIR`; do not point `TMPDIR` at a small tmpfs) so a later symlink swap is not uploaded. The `.sha256` sidecar is uploaded before the `.age` ciphertext so a failed upload cannot leave an orphan `.age`. Re-run after backup script changes.
 
 ### 6. Ship dumps that already sit on the VPS (once)
 
@@ -125,7 +125,7 @@ Idempotent. Installs `age` / `rclone` if missing (`env DEBIAN_FRONTEND=nonintera
 sudo /usr/local/lib/crosswithswag/backup/backup.sh --ship-existing
 ```
 
-Uploads each `/opt/crosswithswag-backups/swag-*.dump` to `predeploy/` exactly once (tracked in `/opt/crosswithswag-backups/.shipped`).
+Uploads each valid `/opt/crosswithswag-backups/swag-*.dump` to `predeploy/` exactly once (tracked in `/opt/crosswithswag-backups/.shipped`). Empty dumps are skipped quietly; other invalid candidates are skipped with a warning.
 
 ### Temporary deploy escape hatch
 
