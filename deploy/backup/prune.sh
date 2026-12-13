@@ -24,7 +24,6 @@ fi
 
 acquire_lock
 export_rclone_env
-: >"${TMPDIR:-/tmp}/.rclone-empty" 2>/dev/null || true
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/swag-prune.XXXXXX")"
 chmod 700 "$WORK"
 : >"$WORK/rclone.conf"
@@ -34,7 +33,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 delete_pair() {
   local prefix="$1" age_name="$2"
-  local stem sha_name dest_age dest_sha
+  local stem sha_name dest_age dest_sha listing has_sidecar
   stem="${age_name%.age}"
   sha_name="${stem}.sha256"
   dest_age="$(remote_path "$prefix" "$age_name")"
@@ -44,9 +43,19 @@ delete_pair() {
     log "would delete ${prefix}/${sha_name}"
     return 0
   fi
+  # Check the sidecar first so a listing error cannot leave an orphan .age
+  # half-deleted. rclone 1.60.1 pretty-prints an empty listing as '[' and ']'
+  # on separate lines, not `[]`. Detect a real object by a "Name" key. An
+  # orphan .age with no sidecar is still deleted (confirmed-absent sidecar).
+  listing="$(rclone lsjson "$dest_sha")"
+  has_sidecar=0
+  if grep -Fq '"Name"' <<<"$listing"; then
+    has_sidecar=1
+  fi
   rclone deletefile "$dest_age"
-  # Sidecar may be absent on older uploads; ignore a missing sha256.
-  rclone deletefile "$dest_sha" 2>/dev/null || true
+  if [[ "$has_sidecar" -eq 1 ]]; then
+    rclone deletefile "$dest_sha"
+  fi
   log "deleted ${prefix}/${age_name}"
 }
 
@@ -54,7 +63,7 @@ prune_prefix() {
   local prefix="$1" keep="$2" pattern="$3"
   local -a names=()
   local listing name i
-  listing="$(rclone lsf "$(printf '%s:%s/%s/' "$REMOTE_NAME" "$BUCKET" "$prefix")" || true)"
+  listing="$(rclone lsf "$(printf '%s:%s/%s/' "$REMOTE_NAME" "$BUCKET" "$prefix")")"
   if [[ -z "$listing" ]]; then
     log "nothing in ${prefix}/"
     return 0

@@ -36,7 +36,8 @@ swag-postgres (live DB `swag`)
 | Installed scripts | `/usr/local/lib/crosswithswag/backup/` |
 | Nightly backup | 02:00 Africa/Johannesburg (`00:00 UTC`), `swag-db-backup.timer` |
 | Weekly prune | Sunday 03:00 SAST (`01:00 UTC`), keep 7 daily / 4 weekly / 6 monthly / 10 predeploy |
-| Monthly restore test | 1st 04:00 SAST (`02:00 UTC`) — decrypts only if an identity file is provided |
+| Monthly restore test | 1st 04:00 SAST (`02:00 UTC`) on the VPS — **no-op** unless `SWAG_BACKUP_AGE_IDENTITY` is set (it must not be). Real restore test: admin PC with `--identity` |
+| Prod Postgres | `postgres:16` (`docker-compose.prod.yml` / `docker-compose.yml`). Restore tests use the same major. |
 | Failure email | `swag-backup-alert@.service` → Resend API |
 
 Folder selection uses Africa/Johannesburg: every nightly dump is `daily/`; Sundays also write `weekly/`; the 1st of the month also writes `monthly/`. Pre-deploy dumps go to `predeploy/` only.
@@ -90,6 +91,10 @@ sudo chmod 600 /etc/crosswithswag/backup/r2.env
 
 Endpoint used by rclone: `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`.
 
+rclone talks to R2 as S3 with `provider=Cloudflare`, `no_check_bucket=true` (bucket-scoped tokens cannot HeadBucket/CreateBucket), and `no_head=true`. Flags are applied to `SWAG_BACKUP_R2_REMOTE` (default `r2`).
+
+**Target OS / rclone:** the VPS installs `rclone` from apt. Current production box is rclone **1.60**. Ubuntu 22.04’s apt package is **1.53**, which is below Cloudflare’s rclone ≥ 1.59 note and will not behave the same. `no_head` is required on 1.60 because that version HEADs each new object with `?versionId=` after PUT; R2 does not implement object versioning and returns **501 NotImplemented**, then the retry succeeds because the object is already there.
+
 ### 4. Failure email (optional but recommended)
 
 ```bash
@@ -112,7 +117,7 @@ From a checkout that contains `deploy/backup/` (after this branch is on the VPS,
 sudo bash deploy/backup/install.sh
 ```
 
-Idempotent. Installs `age` / `rclone` if missing, systemd timers, `/etc/crosswithswag/backup` mode 700, empty `r2.env` mode 600 if absent, and a sudoers drop-in so `deploy` can run `/usr/local/lib/crosswithswag/backup/backup.sh` as root (so deploys can ship dumps without reading `r2.env`). Re-run after backup script changes.
+Idempotent. Installs `age` / `rclone` if missing (`env DEBIAN_FRONTEND=noninteractive apt-get …`, then verifies both are on `PATH` and exits non-zero if not), systemd timers, `/etc/crosswithswag/backup` mode 700, empty `r2.env` mode 600 if absent, and a sudoers drop-in (validated with `visudo -cf` on a temp file, then installed mode 0440) so `deploy` can run `/usr/local/lib/crosswithswag/backup/backup.sh` as root with `--ship-existing` or a dump argument that matches the sudoers glob `$BACKUP_DIR/swag-*.dump`. That glob is **not** a path sandbox (`*` matches `/` and spaces). The real guarantee is in `backup.sh`: an explicit dump path must be a regular file (not a symlink or directory) before resolve; `realpath -e` must land directly under `BACKUP_DIR`; the basename must match `^swag-[A-Za-z0-9T._-]+\.dump$`; extra arguments, unknown flags, and an empty-string argument are rejected. `--ship-existing` skips empty `swag-*.dump` files quietly (`deploy-prod.sh` can leave zero-byte files) and skips symlinks, directories, and badly named entries with a WARNING that names the file and the reason; it continues with the rest and exits non-zero only if a valid dump failed to ship. A single explicit dump-path argument still fails hard when invalid. Hash and ciphertext are produced from one opened fd (a plaintext temp copy under `$TMPDIR`; do not point `TMPDIR` at a small tmpfs) so a later symlink swap is not uploaded. The `.sha256` sidecar is uploaded before the `.age` ciphertext so a failed upload cannot leave an orphan `.age`. Re-run after backup script changes.
 
 ### 6. Ship dumps that already sit on the VPS (once)
 
@@ -120,7 +125,7 @@ Idempotent. Installs `age` / `rclone` if missing, systemd timers, `/etc/crosswit
 sudo /usr/local/lib/crosswithswag/backup/backup.sh --ship-existing
 ```
 
-Uploads each `/opt/crosswithswag-backups/swag-*.dump` to `predeploy/` exactly once (tracked in `/opt/crosswithswag-backups/.shipped`).
+Uploads each valid `/opt/crosswithswag-backups/swag-*.dump` to `predeploy/` exactly once (tracked in `/opt/crosswithswag-backups/.shipped`). Empty dumps are skipped quietly; other invalid candidates are skipped with a warning.
 
 ### Temporary deploy escape hatch
 
@@ -130,8 +135,23 @@ If `/etc/crosswithswag/backup/r2.env` is **absent** (or the R2 keys are still em
 
 Work on an admin machine (or a throwaway container host) that has the **private** age identity. Do not restore onto live `swag-postgres` in place.
 
-1. Install `age`, `rclone`, and Docker. Configure rclone the same way as production (`RCLONE_CONFIG_R2_*` from `r2.env`, empty rclone config file).
-2. List prefixes and pick a ciphertext:
+1. Install `age`, `rclone`, and Docker (rclone ≥ 1.59, or 1.60 to match the VPS). Copy `r2.env` and the age identity onto that machine (never onto the VPS). Load rclone env **without printing secrets** (`set +x`; `export_rclone_env` never logs keys):
+
+   ```bash
+   set +x
+   umask 077
+   export SWAG_BACKUP_ETC=/path/to/etc-backup   # directory that contains r2.env
+   # shellcheck source=deploy/backup/lib.sh
+   . /path/to/crosswithswag/deploy/backup/lib.sh
+   export_rclone_env
+   rclone_conf="$(mktemp "${TMPDIR:-/tmp}/rclone-empty.XXXXXX")"
+   : >"$rclone_conf"
+   chmod 600 "$rclone_conf"
+   export RCLONE_CONFIG="$rclone_conf"
+   trap 'rm -f "$rclone_conf"' EXIT
+   ```
+
+2. List prefixes and pick a ciphertext (remote name defaults to `r2`):
 
    ```bash
    rclone lsf r2:crosswithswag-db-backups/daily/
@@ -140,15 +160,17 @@ Work on an admin machine (or a throwaway container host) that has the **private*
    rclone lsf r2:crosswithswag-db-backups/predeploy/
    ```
 
-3. Download and decrypt:
+3. Download the ciphertext **and** the `.sha256` sidecar, decrypt, then check the hash. The sidecar is `HASH  swag-….dump` (basename of the plaintext), so `sha256sum -c` must run in the directory that holds that filename:
 
    ```bash
-   rclone copyto r2:crosswithswag-db-backups/daily/swag-YYYYMMDDTHHMMSSZ.dump.age ./restore.dump.age
-   age -d -i /path/to/swag-db-backup.agekey -o restore.dump restore.dump.age
-   sha256sum restore.dump   # compare to the downloaded .sha256 sidecar
+   stem=swag-YYYYMMDDTHHMMSSZ
+   rclone copyto r2:crosswithswag-db-backups/daily/${stem}.dump.age ./${stem}.dump.age
+   rclone copyto r2:crosswithswag-db-backups/daily/${stem}.dump.sha256 ./${stem}.dump.sha256
+   age -d -i /path/to/swag-db-backup.agekey -o "${stem}.dump" "${stem}.dump.age"
+   sha256sum -c "${stem}.dump.sha256"
    ```
 
-4. Restore into a **new** Postgres 16 container, not `swag-postgres`:
+4. Restore into a **new** Postgres 16 container (same major as prod `docker-compose.prod.yml`), not `swag-postgres`:
 
    ```bash
    docker network create --internal swag-restore
@@ -156,7 +178,7 @@ Work on an admin machine (or a throwaway container host) that has the **private*
      -e POSTGRES_PASSWORD=choose-a-strong-password \
      -e POSTGRES_USER=swag -e POSTGRES_DB=swag postgres:16
    docker exec swag-pg-restore pg_isready -U swag -d swag
-   docker cp restore.dump swag-pg-restore:/tmp/restore.dump
+   docker cp "${stem}.dump" swag-pg-restore:/tmp/restore.dump
    docker exec swag-pg-restore pg_restore -U swag -d swag --no-owner --role=swag /tmp/restore.dump
    ```
 
@@ -169,16 +191,20 @@ Work on an admin machine (or a throwaway container host) that has the **private*
    ```
 
 6. Only after Tashiv's explicit OK: cut live traffic over to a restored instance (new volume / new container). Never `pg_restore` into the running live container as a shortcut.
-7. `shred` or `rm` plaintext `restore.dump` on the admin machine. Keep the age identity out of the VPS.
+7. `shred` or `rm` plaintext `${stem}.dump` on the admin machine. Keep the age identity out of the VPS.
 
-Automated check (admin workstation with identity + R2 env):
+### Restore test: VPS timer vs admin PC
+
+The monthly systemd unit on the VPS runs `restore-test.sh` **with no identity**. `SWAG_BACKUP_AGE_IDENTITY` must stay unset there (the private key must not live on the VPS). In that case the script warns and **exits 0** — it is a no-op, not a decrypt/restore. That is expected.
+
+The real restore test runs on an **admin PC** that holds the age identity:
 
 ```bash
 SWAG_BACKUP_ETC=/path/to/etc-backup \
   ./deploy/backup/restore-test.sh --identity /path/to/swag-db-backup.agekey
 ```
 
-That script starts a throwaway container on a random localhost port, isolated from `swag_internal` / `swag_edge`, and always removes it.
+Equivalent: `export SWAG_BACKUP_AGE_IDENTITY=/path/to/swag-db-backup.agekey` then run `restore-test.sh` (the `--identity` flag wins if both are set). The script starts a throwaway `postgres:16` container on a random localhost port, isolated from `swag_internal` / `swag_edge`, and always removes it.
 
 ## Verify backups are running
 
@@ -188,12 +214,31 @@ systemctl status swag-db-backup.timer swag-db-backup.service
 journalctl -u swag-db-backup.service -n 50 --no-pager
 ```
 
-Confirm objects appear in R2 (no secrets in these commands):
+`backup.sh` invokes rclone with no `--log-level` / `-v` (rclone default **NOTICE**). R2 501 retries are logged at ERROR/NOTICE, so they appear in the journal at that default; do not raise rclone verbosity for this check.
+
+Confirm the rclone 501 retries are gone (should print nothing after a successful upload):
+
+```bash
+journalctl -u swag-db-backup.service -o cat --no-pager | grep -i NotImplemented
+```
+
+Confirm objects appear in R2. Load credentials through `lib.sh` so keys are not pasted into the shell history as `export` lines (`set +x`; do not `echo` env):
 
 ```bash
 sudo /usr/local/lib/crosswithswag/backup/backup.sh   # or wait for 02:00 SAST
-rclone lsf r2:crosswithswag-db-backups/daily/
-rclone lsf r2:crosswithswag-db-backups/predeploy/
+
+sudo bash -c '
+  set +x
+  . /usr/local/lib/crosswithswag/backup/lib.sh
+  export_rclone_env
+  rclone_conf="$(mktemp "${TMPDIR:-/tmp}/rclone-empty.XXXXXX")"
+  : >"$rclone_conf"
+  chmod 600 "$rclone_conf"
+  export RCLONE_CONFIG="$rclone_conf"
+  trap "rm -f \"$rclone_conf\"" EXIT
+  rclone lsf r2:crosswithswag-db-backups/daily/
+  rclone lsf r2:crosswithswag-db-backups/predeploy/
+'
 ```
 
 Prune dry-run:

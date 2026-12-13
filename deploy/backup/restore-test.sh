@@ -63,7 +63,11 @@ chmod 600 "$WORK/rclone.conf"
 export RCLONE_CONFIG="$WORK/rclone.conf"
 
 log "listing latest daily backup"
-latest="$(rclone lsf "$(printf '%s:%s/daily/' "$REMOTE_NAME" "$BUCKET")" | grep -E "$PATTERN_NIGHTLY" | sort | tail -n1 || true)"
+latest=""
+listing="$(rclone lsf "$(printf '%s:%s/daily/' "$REMOTE_NAME" "$BUCKET")")"
+if [[ -n "$listing" ]]; then
+  latest="$(printf '%s\n' "$listing" | grep -E "$PATTERN_NIGHTLY" | sort | tail -n1 || true)"
+fi
 [[ -n "$latest" ]] || die "no daily backups found to restore-test"
 
 enc="$WORK/$latest"

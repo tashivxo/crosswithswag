@@ -8,8 +8,11 @@ umask 077
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${SWAG_BACKUP_INSTALL_DIR:-/usr/local/lib/crosswithswag/backup}"
 ETC="${SWAG_BACKUP_ETC:-/etc/crosswithswag/backup}"
-SUDOERS_FILE="/etc/sudoers.d/crosswithswag-backup"
+BACKUP_DIR="${SWAG_BACKUP_DIR:-/opt/crosswithswag-backups}"
+SYSTEMD_DIR="${SWAG_BACKUP_SYSTEMD_DIR:-/etc/systemd/system}"
+SUDOERS_FILE="${SWAG_BACKUP_SUDOERS_FILE:-/etc/sudoers.d/crosswithswag-backup}"
 DEPLOY_USER="${SWAG_BACKUP_DEPLOY_USER:-deploy}"
+SUDOERS_TMP=""
 
 if [[ "$(id -u)" -eq 0 ]]; then
   run() { "$@"; }
@@ -27,7 +30,12 @@ install_pkg_if_missing() {
   fi
   log "installing package $pkg"
   run apt-get update -qq
-  run DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg"
+  # As root, run() execs args directly — `DEBIAN_FRONTEND=... apt-get` is not a command.
+  run env DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg"
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    printf '[swag-backup-install] ERROR: %s is not on PATH after installing package %s\n' "$cmd" "$pkg" >&2
+    exit 1
+  fi
 }
 
 install_pkg_if_missing age age
@@ -36,7 +44,7 @@ install_pkg_if_missing rclone rclone
 log "directories $ETC (700) and $DEST"
 run install -d -m 700 "$ETC"
 run install -d -m 755 "$DEST"
-run install -d -m 700 /opt/crosswithswag-backups
+run install -d -m 700 "$BACKUP_DIR"
 
 if ! run test -f "$ETC/r2.env"; then
   log "creating empty r2.env (mode 600); fill R2_* keys over SSH, do not paste them here"
@@ -54,10 +62,10 @@ for f in lib.sh backup.sh prune.sh restore-test.sh alert.sh; do
   run install -m 755 "$SCRIPT_DIR/$f" "$DEST/$f"
 done
 
-if [[ -d /etc/systemd/system ]]; then
+if [[ -d "$SYSTEMD_DIR" ]]; then
   for u in "$SCRIPT_DIR"/systemd/*; do
     [[ -f "$u" ]] || continue
-    run install -m 644 "$u" "/etc/systemd/system/$(basename "$u")"
+    run install -m 644 "$u" "$SYSTEMD_DIR/$(basename "$u")"
   done
   if command -v systemctl >/dev/null 2>&1; then
     run systemctl daemon-reload
@@ -68,15 +76,26 @@ if [[ -d /etc/systemd/system ]]; then
 fi
 
 # Let the deploy user ship a dump as root so r2.env can stay mode 600.
-if [[ -d /etc/sudoers.d ]]; then
-  tmp="$(mktemp)"
-  printf '%s\n' "# Managed by deploy/backup/install.sh — deploy may ship dumps without reading r2.env" \
-    "${DEPLOY_USER} ALL=(root) NOPASSWD: ${DEST}/backup.sh" >"$tmp"
-  run install -m 440 "$tmp" "$SUDOERS_FILE"
-  rm -f "$tmp"
-  if command -v visudo >/dev/null 2>&1; then
-    run visudo -cf "$SUDOERS_FILE" >/dev/null
-  fi
+# Validate the temp file before installing it; a bad drop-in in sudoers.d is live immediately.
+# The dump-path glob is not a sandbox (`*` matches `/` and spaces); backup.sh
+# realpath-checks the argument.
+cleanup_sudoers_tmp() { rm -f "${SUDOERS_TMP:-}"; }
+if [[ -d "$(dirname "$SUDOERS_FILE")" ]]; then
+  command -v visudo >/dev/null 2>&1 || {
+    printf '[swag-backup-install] ERROR: visudo is required to install %s\n' "$SUDOERS_FILE" >&2
+    exit 1
+  }
+  SUDOERS_TMP="$(mktemp)"
+  trap cleanup_sudoers_tmp EXIT
+  {
+    printf '%s\n' "# Managed by deploy/backup/install.sh — deploy may ship dumps without reading r2.env"
+    printf '%s\n' "${DEPLOY_USER} ALL=(root) NOPASSWD: ${DEST}/backup.sh --ship-existing"
+    printf '%s\n' "${DEPLOY_USER} ALL=(root) NOPASSWD: ${DEST}/backup.sh ${BACKUP_DIR}/swag-*.dump"
+  } >"$SUDOERS_TMP"
+  visudo -cf "$SUDOERS_TMP" >/dev/null
+  run install -m 440 "$SUDOERS_TMP" "$SUDOERS_FILE"
+  cleanup_sudoers_tmp
+  trap - EXIT
 fi
 
 log "installed units and scripts."

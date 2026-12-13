@@ -75,21 +75,29 @@ skip_if_r2_unconfigured() {
 }
 
 # Load R2 credentials into rclone env vars only. Never writes a config that contains secrets.
+# Flags are bound to SWAG_BACKUP_R2_REMOTE (default r2), not a hardcoded name.
 export_rclone_env() {
   set +x
   r2_credentials_ready || die "R2 credentials are not ready"
-  local account key secret
+  local account key secret prefix
+  [[ -n "$REMOTE_NAME" ]] || die "SWAG_BACKUP_R2_REMOTE is empty"
+  prefix="$(printf '%s' "$REMOTE_NAME" | tr '[:lower:]' '[:upper:]')"
+  [[ "$prefix" =~ ^[A-Z0-9_]+$ ]] || die "invalid rclone remote name: ${REMOTE_NAME}"
   account="$(r2_env_get R2_ACCOUNT_ID)"
   key="$(r2_env_get R2_ACCESS_KEY_ID)"
   secret="$(r2_env_get R2_SECRET_ACCESS_KEY)"
-  export RCLONE_CONFIG_R2_TYPE=s3
-  export RCLONE_CONFIG_R2_PROVIDER=Cloudflare
-  export RCLONE_CONFIG_R2_ACCESS_KEY_ID="$key"
-  export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$secret"
-  export RCLONE_CONFIG_R2_ENDPOINT="https://${account}.r2.cloudflarestorage.com"
-  export RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
-  export RCLONE_CONFIG_R2_ACL=private
-  unset account key secret
+  export "RCLONE_CONFIG_${prefix}_TYPE=s3"
+  export "RCLONE_CONFIG_${prefix}_PROVIDER=Cloudflare"
+  export "RCLONE_CONFIG_${prefix}_ACCESS_KEY_ID=$key"
+  export "RCLONE_CONFIG_${prefix}_SECRET_ACCESS_KEY=$secret"
+  export "RCLONE_CONFIG_${prefix}_ENDPOINT=https://${account}.r2.cloudflarestorage.com"
+  export "RCLONE_CONFIG_${prefix}_NO_CHECK_BUCKET=true"
+  # rclone 1.60 HEADs the new object with ?versionId= after PUT; R2 does not
+  # implement object versioning and returns 501 NotImplemented. The upload
+  # already succeeded, so the retry looks like a pass. Skip that HEAD.
+  export "RCLONE_CONFIG_${prefix}_NO_HEAD=true"
+  export "RCLONE_CONFIG_${prefix}_ACL=private"
+  unset account key secret prefix
 }
 
 acquire_lock() {

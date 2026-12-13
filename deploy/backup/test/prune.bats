@@ -100,6 +100,69 @@ put_object() {
   [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-not-a-timestamp.dump.age" ]
 }
 
+@test "failed rclone sidecar lsjson exits non-zero instead of treating it as no sidecar" {
+  local d
+  for d in 01 02 03 04 05 06 07 08; do
+    put_object daily "swag-202612${d}T000000Z.dump.age"
+    put_object daily "swag-202612${d}T000000Z.dump.sha256"
+  done
+  export RCLONE_STUB_FAIL=lsjson
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261201T000000Z.dump.age" ]
+}
+
+@test "missing sidecar two-line empty lsjson is not a prune failure" {
+  local d
+  local stem="swag-20261201T000000Z.dump"
+  for d in 01 02 03 04 05 06 07 08; do
+    put_object daily "swag-202612${d}T000000Z.dump.age"
+  done
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"prune complete"* ]]
+  [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/${stem}.age" ]
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261208T000000Z.dump.age" ]
+  grep -E -q "^lsjson .*${stem}\\.sha256" "$RCLONE_STUB_LOG"
+  grep -E -q "^deletefile .*${stem}\\.age" "$RCLONE_STUB_LOG"
+  if grep -E -q "^deletefile .*${stem}\\.sha256" "$RCLONE_STUB_LOG"; then
+    echo "deletefile ran on a missing sidecar" >&2
+    false
+  fi
+}
+
+@test "prune lists sidecar before deleting age then deletes a present sidecar" {
+  local d line_ls line_age line_sha
+  for d in 01 02 03 04 05 06 07 08; do
+    put_object daily "swag-202612${d}T000000Z.dump.age"
+    put_object daily "swag-202612${d}T000000Z.dump.sha256"
+  done
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261201T000000Z.dump.age" ]
+  [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261201T000000Z.dump.sha256" ]
+  line_ls="$(grep -n 'lsjson .*swag-20261201T000000Z.dump.sha256' "$RCLONE_STUB_LOG" | head -n1 | cut -d: -f1)"
+  line_age="$(grep -n 'deletefile .*swag-20261201T000000Z.dump.age' "$RCLONE_STUB_LOG" | head -n1 | cut -d: -f1)"
+  line_sha="$(grep -n 'deletefile .*swag-20261201T000000Z.dump.sha256' "$RCLONE_STUB_LOG" | head -n1 | cut -d: -f1)"
+  [ -n "$line_ls" ]
+  [ -n "$line_age" ]
+  [ -n "$line_sha" ]
+  [ "$line_ls" -lt "$line_age" ]
+  [ "$line_age" -lt "$line_sha" ]
+}
+
+@test "failed rclone listing exits non-zero instead of treating the prefix as empty" {
+  put_object daily "swag-20261210T000000Z.dump.age"
+  export RCLONE_STUB_FAIL=lsf
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"nothing in daily/"* ]]
+}
+
 @test "missing r2.env escape hatch: prune warns and exits 0" {
   rm -f "$SWAG_BACKUP_ETC/r2.env"
   run "$PRUNE_SH"

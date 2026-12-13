@@ -4,9 +4,21 @@ set -euo pipefail
 
 log() { printf '%s\n' "$*" >>"${RCLONE_STUB_LOG:?}"; }
 
+# Record non-secret rclone remote flags (never keys, endpoint, or account id).
+while IFS='=' read -r k v; do
+  case "$k" in
+    RCLONE_CONFIG_*ACCESS_KEY* | RCLONE_CONFIG_*SECRET* | RCLONE_CONFIG_*ENDPOINT*)
+      continue
+      ;;
+    RCLONE_CONFIG_*)
+      log "env $k=$v"
+      ;;
+  esac
+done < <(env)
+
 remote_to_path() {
   local spec="$1"
-  spec="${spec#r2:}"
+  spec="${spec#*:}"
   printf '%s/%s' "${RCLONE_STUB_ROOT:?}" "$spec"
 }
 
@@ -53,6 +65,32 @@ shift || true
 if [[ "${RCLONE_STUB_FAIL:-0}" == "1" && "$cmd" == "copyto" ]]; then
   log "FAIL $cmd $*"
   echo "rclone stub: simulated copyto failure" >&2
+  exit 1
+fi
+# Fail only ciphertext uploads so tests can require sidecar-before-.age order.
+if [[ "${RCLONE_STUB_FAIL:-}" == "copyto-age" && "$cmd" == "copyto" ]]; then
+  dst="${2:-}"
+  if [[ "$dst" == *.age ]]; then
+    log "FAIL $cmd $*"
+    echo "rclone stub: simulated copyto failure" >&2
+    exit 1
+  fi
+fi
+if [[ -n "${RCLONE_STUB_FAIL_COPYTO_MATCH:-}" && "$cmd" == "copyto" ]]; then
+  if [[ "$*" == *"${RCLONE_STUB_FAIL_COPYTO_MATCH}"* ]]; then
+    log "FAIL $cmd $*"
+    echo "rclone stub: simulated copyto failure" >&2
+    exit 1
+  fi
+fi
+if [[ "${RCLONE_STUB_FAIL:-}" == "lsf" && "$cmd" == "lsf" ]]; then
+  log "FAIL $cmd $*"
+  echo "rclone stub: simulated lsf failure" >&2
+  exit 1
+fi
+if [[ "${RCLONE_STUB_FAIL:-}" == "lsjson" && "$cmd" == "lsjson" ]]; then
+  log "FAIL $cmd $*"
+  echo "rclone stub: simulated lsjson failure" >&2
   exit 1
 fi
 
@@ -108,8 +146,8 @@ case "$cmd" in
       done
       printf ']\n'
     else
-      echo "rclone stub: not found: $target" >&2
-      exit 1
+      # rclone 1.60.1 pretty-prints an empty listing as two lines, not `[]`.
+      printf '[\n]\n'
     fi
     ;;
   lsf)
@@ -143,6 +181,10 @@ case "$cmd" in
   deletefile | delete)
     target="${1:?}"
     path="$(remote_to_path "$target")"
+    if [[ ! -e "$path" ]]; then
+      echo "rclone stub: not found: $target" >&2
+      exit 1
+    fi
     rm -f "$path"
     ;;
   cat)
