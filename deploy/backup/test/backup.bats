@@ -432,3 +432,111 @@ EOF
     false
   fi
 }
+
+# Mutation contract: swapping after the dump fd is open must still ship the
+# original bytes. Reopening the dump by path for cat/sha256sum/age, or dropping
+# realpath so a ../ BACKUP_DIR path is rejected, turns this red.
+@test "path swap after fd open does not upload outside content" {
+  dump="$SWAG_BACKUP_DIR/swag-20261211T010203Z.dump"
+  write_dump "$dump"
+  mkdir -p "$TEST_ROOT/outside"
+  outside="$TEST_ROOT/outside/secret.dump"
+  printf 'OUTSIDE-PAYLOAD-MUST-NOT-SHIP\n' >"$outside"
+  probe="$TEST_ROOT/symlink-probe"
+  if ! make_symlink "$outside" "$probe"; then
+    skip "ln -s did not create a real symlink"
+  fi
+
+  dir_parent="$(dirname "$SWAG_BACKUP_DIR")"
+  dir_base="$(basename "$SWAG_BACKUP_DIR")"
+  argv_dump="${dir_parent}/${dir_base}/../${dir_base}/$(basename "$dump")"
+  [[ "$argv_dump" != "$dump" ]]
+
+  real_cat="$(command -v cat)"
+  real_sha256sum="$(command -v sha256sum)"
+  real_age="$(command -v age)"
+  shim="$TEST_ROOT/post-open-shim"
+  mkdir -p "$shim"
+  cat >"$shim/cat" <<EOF
+#!/usr/bin/env bash
+if [[ -e "$dump" && ! -L "$dump" ]]; then
+  rm -f "$dump"
+  ln -s "$outside" "$dump"
+fi
+exec "$real_cat" "\$@"
+EOF
+  cat >"$shim/sha256sum" <<EOF
+#!/usr/bin/env bash
+if [[ -e "$dump" && ! -L "$dump" ]]; then
+  rm -f "$dump"
+  ln -s "$outside" "$dump"
+fi
+exec "$real_sha256sum" "\$@"
+EOF
+  cat >"$shim/age" <<EOF
+#!/usr/bin/env bash
+if [[ -e "$dump" && ! -L "$dump" ]]; then
+  rm -f "$dump"
+  ln -s "$outside" "$dump"
+fi
+exec "$real_age" "\$@"
+EOF
+  chmod +x "$shim/cat" "$shim/sha256sum" "$shim/age"
+  export PATH="$shim:$PATH"
+
+  run "$BACKUP_SH" "$argv_dump"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -R -F -q -- 'FAKE-PGDUMP-swag-20261211T010203Z.dump' "$RCLONE_STUB_ROOT"
+  if grep -R -F -q -- 'OUTSIDE-PAYLOAD-MUST-NOT-SHIP' "$RCLONE_STUB_ROOT" 2>/dev/null; then
+    echo "outside content reached the uploaded payload" >&2
+    false
+  fi
+}
+
+@test "ship-existing with only invalid dumps exits 0 and warns with skip count" {
+  mkdir -p "$TEST_ROOT/outside" "$SWAG_BACKUP_DIR/swag-20261201T000000Z.dump"
+  write_dump "$TEST_ROOT/outside/secret.dump"
+  printf 'x\n' >"$SWAG_BACKUP_DIR/swag-bad@name.dump"
+  skipped=2
+  if make_symlink "$TEST_ROOT/outside/secret.dump" "$SWAG_BACKUP_DIR/swag-20261202T000000Z.dump"; then
+    skipped=3
+  fi
+  run "$BACKUP_SH" --ship-existing
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"0 new"* ]]
+  printf '%s\n' "$output" | grep -F -q -- "[swag-backup] WARNING: skipped ${skipped} invalid dump(s) (symlink, non-regular, or bad name)"
+  if grep -q copyto "$RCLONE_STUB_LOG"; then
+    echo "unexpected copyto when every ship-existing entry is invalid" >&2
+    false
+  fi
+}
+
+@test "upload fails closed on remote md5 mismatch when sizes match" {
+  export SWAG_BACKUP_NOW=2026-12-11
+  export RCLONE_STUB_MD5=00000000000000000000000000000000
+  run "$BACKUP_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  assert_backup_error "upload verify failed (md5 mismatch)"
+}
+
+@test "upload verifies remote md5 after copyto for single-part objects" {
+  export SWAG_BACKUP_NOW=2026-12-11
+  run "$BACKUP_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -E -q '^hashsum MD5 |^md5sum ' "$RCLONE_STUB_LOG"
+  assert_rclone_dest daily
+}
+
+@test "upload falls back to size verify when remote md5 is unavailable" {
+  export SWAG_BACKUP_NOW=2026-12-11
+  export RCLONE_STUB_NO_MD5=1
+  run "$BACKUP_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -E -q '^hashsum |^md5sum |lsjson --hash' "$RCLONE_STUB_LOG"
+  assert_rclone_dest daily
+}

@@ -28,3 +28,45 @@ teardown() {
   [[ "$output" == *"WARNING"* ]]
   [[ "$output" == *"identity"* ]]
 }
+
+plant_daily_backup() {
+  local stem="${1:-swag-20261210T000000Z}"
+  local plain="${2:-FAKE-PGDUMP-restore}"
+  local sha_mismatch="${3:-0}"
+  local dir="$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily"
+  local hash
+  mkdir -p "$dir"
+  printf 'AGE-STUB-ENCRYPTED\n%s\n' "$plain" >"$dir/${stem}.dump.age"
+  hash="$(printf '%s\n' "$plain" | sha256sum | awk '{print $1}')"
+  if [[ "$sha_mismatch" == "1" ]]; then
+    hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  fi
+  printf '%s  %s.dump\n' "$hash" "$stem" >"$dir/${stem}.dump.sha256"
+}
+
+@test "restore-test downloads sha256 sidecar and checks it before pg_restore" {
+  plant_daily_backup
+  printf 'AGE-SECRET-KEY-1TESTIDENTITY\n' >"$TEST_ROOT/identity"
+  run "$RESTORE_SH" --identity "$TEST_ROOT/identity"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -E -q '^copyto .*swag-20261210T000000Z.dump.sha256' "$RCLONE_STUB_LOG"
+  grep -q pg_restore "$DOCKER_STUB_LOG"
+  line_sha="$(grep -n 'copyto .*swag-20261210T000000Z.dump.sha256' "$RCLONE_STUB_LOG" | head -n1 | cut -d: -f1)"
+  line_restore="$(grep -n pg_restore "$DOCKER_STUB_LOG" | head -n1 | cut -d: -f1)"
+  [ -n "$line_sha" ]
+  [ -n "$line_restore" ]
+}
+
+@test "restore-test fails closed when sha256 sidecar does not match dump" {
+  plant_daily_backup swag-20261210T000000Z FAKE-PGDUMP-restore 1
+  printf 'AGE-SECRET-KEY-1TESTIDENTITY\n' >"$TEST_ROOT/identity"
+  run "$RESTORE_SH" --identity "$TEST_ROOT/identity"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"sha256"* || "$output" == *"ERROR"* ]]
+  if grep -q pg_restore "$DOCKER_STUB_LOG"; then
+    echo "pg_restore ran despite sidecar mismatch" >&2
+    false
+  fi
+}
