@@ -36,3 +36,16 @@ setup() {
   echo "$output"
   [ "$status" -ne 0 ]
 }
+
+@test "runbook documents ship-existing skip-with-warning for invalid dumps" {
+  [ -f "$RUNBOOK" ]
+  grep -q -- '--ship-existing' "$RUNBOOK"
+  grep -Eqi 'skip' "$RUNBOOK"
+  grep -Eqi 'warning|WARN' "$RUNBOOK"
+  grep -Eqi 'empty' "$RUNBOOK"
+}
+
+@test "runbook documents sha256 sidecar uploaded before ciphertext" {
+  [ -f "$RUNBOOK" ]
+  grep -Eqi 'sha256.*before|sidecar before|\.sha256.*first' "$RUNBOOK"
+}

@@ -249,3 +249,15 @@ write_dump() {
   local path="$1"
   printf 'FAKE-PGDUMP-%s\n' "$(basename "$path")" >"$path"
 }
+
+# ln -s on MSYS often copies; skip symlink assertions unless this is a real link.
+make_symlink() {
+  local target="$1" link="$2"
+  ln -s "$target" "$link"
+  [[ -L "$link" ]]
+}
+
+assert_backup_error() {
+  local needle="$1"
+  printf '%s\n' "$output" | grep -F -q -- "[swag-backup] ERROR: ${needle}"
+}

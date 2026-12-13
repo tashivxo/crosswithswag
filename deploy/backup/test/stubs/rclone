@@ -67,6 +67,22 @@ if [[ "${RCLONE_STUB_FAIL:-0}" == "1" && "$cmd" == "copyto" ]]; then
   echo "rclone stub: simulated copyto failure" >&2
   exit 1
 fi
+# Fail only ciphertext uploads so tests can require sidecar-before-.age order.
+if [[ "${RCLONE_STUB_FAIL:-}" == "copyto-age" && "$cmd" == "copyto" ]]; then
+  dst="${2:-}"
+  if [[ "$dst" == *.age ]]; then
+    log "FAIL $cmd $*"
+    echo "rclone stub: simulated copyto failure" >&2
+    exit 1
+  fi
+fi
+if [[ -n "${RCLONE_STUB_FAIL_COPYTO_MATCH:-}" && "$cmd" == "copyto" ]]; then
+  if [[ "$*" == *"${RCLONE_STUB_FAIL_COPYTO_MATCH}"* ]]; then
+    log "FAIL $cmd $*"
+    echo "rclone stub: simulated copyto failure" >&2
+    exit 1
+  fi
+fi
 if [[ "${RCLONE_STUB_FAIL:-}" == "lsf" && "$cmd" == "lsf" ]]; then
   log "FAIL $cmd $*"
   echo "rclone stub: simulated lsf failure" >&2
