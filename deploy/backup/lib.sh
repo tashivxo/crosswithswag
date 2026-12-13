@@ -133,13 +133,34 @@ remote_path() {
   printf '%s:%s/%s/%s' "$REMOTE_NAME" "$BUCKET" "$prefix" "$name"
 }
 
-# copyto + size verify. Destination is the rclone remote path (no secrets).
+# copyto + integrity verify. Single-part R2 objects have an MD5 ETag; multipart
+# uploads do not, so those fall back to size. Destination is the rclone remote
+# path (no secrets).
 upload_and_verify() {
   set +x
   local src="$1" dest="$2"
-  local local_size remote_size
+  local local_size remote_size local_md5 remote_md5 hash_line listing
   [[ -s "$src" ]] || die "refusing to upload empty file"
   rclone copyto "$src" "$dest"
+
+  remote_md5=""
+  hash_line="$(rclone hashsum MD5 "$dest" 2>/dev/null || true)"
+  remote_md5="$(printf '%s\n' "$hash_line" | awk 'NF {print $1; exit}')"
+  if [[ ! "$remote_md5" =~ ^[0-9a-fA-F]{32}$ ]]; then
+    remote_md5=""
+    listing="$(rclone lsjson --hash "$dest" 2>/dev/null || true)"
+    remote_md5="$(printf '%s\n' "$listing" | sed -n 's/.*"MD5":[[:space:]]*"\([0-9a-fA-F]\{32\}\)".*/\1/p' | head -n1)"
+  fi
+  if [[ "$remote_md5" =~ ^[0-9a-fA-F]{32}$ ]]; then
+    local_md5="$(md5sum -- "$src" | awk '{print $1}')"
+    remote_md5="$(printf '%s' "$remote_md5" | tr 'A-F' 'a-f')"
+    local_md5="$(printf '%s' "$local_md5" | tr 'A-F' 'a-f')"
+    if [[ "$local_md5" != "$remote_md5" ]]; then
+      die "upload verify failed (md5 mismatch)"
+    fi
+    return 0
+  fi
+
   local_size="$(wc -c <"$src" | tr -d ' ')"
   remote_size="$(rclone lsjson "$dest" | sed -n 's/.*"Size":[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n1)"
   if [[ -z "$remote_size" || "$remote_size" != "$local_size" ]]; then

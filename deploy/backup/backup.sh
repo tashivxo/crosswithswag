@@ -202,7 +202,7 @@ ship_existing() {
   prepare_work
   export_rclone_env
   mkdir -p "$BACKUP_DIR"
-  local f dump base count=0 failed=0 rc
+  local f dump base count=0 failed=0 skipped=0 rc
   shopt -s nullglob
   for f in "$BACKUP_DIR"/swag-*.dump; do
     rc=0
@@ -212,6 +212,7 @@ ship_existing() {
     fi
     if [[ "$rc" -ne 0 ]]; then
       warn "skipping ${f}: ${dump}"
+      skipped=$((skipped + 1))
       continue
     fi
     base="$(basename "$dump")"
@@ -233,6 +234,9 @@ ship_existing() {
     fi
   done
   log "ship-existing complete ($count new)"
+  if [[ "$skipped" -gt 0 ]]; then
+    warn "skipped ${skipped} invalid dump(s) (symlink, non-regular, or bad name)"
+  fi
   if [[ "$failed" -ne 0 ]]; then
     die "one or more valid dumps failed to ship"
   fi

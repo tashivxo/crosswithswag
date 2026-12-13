@@ -45,13 +45,21 @@ delete_pair() {
   fi
   # Check the sidecar first so a listing error cannot leave an orphan .age
   # half-deleted. rclone 1.60.1 pretty-prints an empty listing as '[' and ']'
-  # on separate lines, not `[]`. Detect a real object by a "Name" key. An
+  # on separate lines, not `[]`. Require Name or Path to equal the sidecar
+  # basename so an object at <sidecar>/Name cannot count as present. An
   # orphan .age with no sidecar is still deleted (confirmed-absent sidecar).
   listing="$(rclone lsjson "$dest_sha")"
   has_sidecar=0
-  if grep -Fq '"Name"' <<<"$listing"; then
-    has_sidecar=1
-  fi
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" =~ \"Name\":[[:space:]]*\"([^\"]+)\" && "${BASH_REMATCH[1]}" == "$sha_name" ]]; then
+      has_sidecar=1
+      break
+    fi
+    if [[ "$line" =~ \"Path\":[[:space:]]*\"([^\"]+)\" && "${BASH_REMATCH[1]}" == "$sha_name" ]]; then
+      has_sidecar=1
+      break
+    fi
+  done <<<"$listing"
   rclone deletefile "$dest_age"
   if [[ "$has_sidecar" -eq 1 ]]; then
     rclone deletefile "$dest_sha"

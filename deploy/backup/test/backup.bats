@@ -501,6 +501,9 @@ EOF
   skipped=2
   if make_symlink "$TEST_ROOT/outside/secret.dump" "$SWAG_BACKUP_DIR/swag-20261202T000000Z.dump"; then
     skipped=3
+  else
+    # MSYS ln -s often copies; do not leave a shippable regular dump behind.
+    rm -f "$SWAG_BACKUP_DIR/swag-20261202T000000Z.dump"
   fi
   run "$BACKUP_SH" --ship-existing
   echo "$output"
