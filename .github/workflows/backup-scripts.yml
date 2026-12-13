@@ -1,0 +1,38 @@
+name: Backup scripts
+
+# Non-required job: shellcheck + bats for off-site DB backup scripts.
+# Do not add this check to branch protection / rulesets.
+
+on:
+  pull_request:
+    branches: [DEV, SIT, main]
+  push:
+    branches: [DEV, SIT, main]
+    paths:
+      - "deploy/backup/**"
+      - "deploy/scripts/deploy-prod.sh"
+      - ".github/workflows/backup-scripts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup-scripts:
+    name: backup-scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install shellcheck and bats
+        run: sudo apt-get update && sudo apt-get install -y shellcheck bats
+
+      - name: shellcheck
+        run: |
+          shopt -s nullglob
+          (cd deploy/backup && shellcheck -x ./*.sh)
+          shellcheck -x deploy/backup/test/helpers.bash deploy/backup/test/stubs/*
+
+      - name: bats
+        run: bats deploy/backup/test/*.bats

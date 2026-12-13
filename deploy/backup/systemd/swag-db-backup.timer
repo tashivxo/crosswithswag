@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly off-site DB backup at 02:00 Africa/Johannesburg (00:00 UTC)
+
+[Timer]
+OnCalendar=*-*-* 00:00:00 UTC
+Persistent=true
+Unit=swag-db-backup.service
+
+[Install]
+WantedBy=timers.target

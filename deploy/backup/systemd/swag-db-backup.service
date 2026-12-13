@@ -1,0 +1,14 @@
+[Unit]
+Description=Off-site encrypted Postgres backup to Cloudflare R2
+Documentation=file:///opt/crosswithswag-prod/docs/runbooks/db-backups.md
+After=docker.service network-online.target
+Wants=network-online.target
+OnFailure=swag-backup-alert@%n.service
+
+[Service]
+Type=oneshot
+Nice=10
+UMask=077
+Environment=TZ=Africa/Johannesburg
+ExecStart=/usr/local/lib/crosswithswag/backup/backup.sh
+# Credentials are read from /etc/crosswithswag/backup/r2.env — never from this unit.
