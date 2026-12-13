@@ -34,9 +34,7 @@ teardown() {
   run "$INSTALL_SH"
   echo "$output"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"age"* ]]
-  [[ "$output" != *"DEBIAN_FRONTEND=noninteractive: command not found"* ]]
-  [[ "$output" != *"DEBIAN_FRONTEND=noninteractive: No such file"* ]]
+  [[ "$output" == *"[swag-backup-install] ERROR: age is not on PATH after installing package age"* ]]
 }
 
 @test "install.sh as root exits non-zero if rclone is still missing after apt-get" {
@@ -45,12 +43,59 @@ teardown() {
   run "$INSTALL_SH"
   echo "$output"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"rclone"* ]]
-  [[ "$output" != *"DEBIAN_FRONTEND=noninteractive: command not found"* ]]
-  [[ "$output" != *"DEBIAN_FRONTEND=noninteractive: No such file"* ]]
+  [[ "$output" == *"[swag-backup-install] ERROR: rclone is not on PATH after installing package rclone"* ]]
 }
 
-@test "install.sh uses set -euo pipefail and does not mask failures through tail" {
-  grep -q 'set -euo pipefail' "$INSTALL_SH"
-  ! grep -E '[^#[:space:]]\|[[:space:]]*tail' "$INSTALL_SH"
+@test "install.sh exits non-zero when apt-get install fails" {
+  export APT_GET_STUB_FAIL=1
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+}
+
+@test "install.sh uses SWAG_BACKUP_DIR for the local dump directory" {
+  install_provide_tools
+  export SWAG_BACKUP_DIR="$TEST_ROOT/dumps-from-install"
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ -d "$SWAG_BACKUP_DIR" ]
+}
+
+@test "install.sh validates sudoers with visudo -cf on a temp file before installing it" {
+  install_provide_tools
+  export SWAG_BACKUP_DIR="$TEST_ROOT/dumps-from-install"
+  run "$INSTALL_SH"
+  echo "$output"
+  echo "--- visudo log ---"
+  cat "$VISUDO_STUB_LOG"
+  [ "$status" -eq 0 ]
+  grep -q -- '-cf' "$VISUDO_STUB_LOG"
+  grep -q 'dest_exists=no' "$VISUDO_STUB_LOG"
+  ! grep -F -- "$SWAG_BACKUP_SUDOERS_FILE" "$VISUDO_STUB_LOG"
+  [ -f "$SWAG_BACKUP_SUDOERS_FILE" ]
+}
+
+@test "install.sh does not install sudoers if visudo -cf fails" {
+  install_provide_tools
+  export SWAG_BACKUP_DIR="$TEST_ROOT/dumps-from-install"
+  export VISUDO_STUB_FAIL=1
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  grep -q -- '-cf' "$VISUDO_STUB_LOG"
+  [ ! -f "$SWAG_BACKUP_SUDOERS_FILE" ]
+}
+
+@test "sudoers allows only --ship-existing and dumps under SWAG_BACKUP_DIR" {
+  install_provide_tools
+  export SWAG_BACKUP_DIR="$TEST_ROOT/dumps-from-install"
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ -f "$SWAG_BACKUP_SUDOERS_FILE" ]
+  cat "$SWAG_BACKUP_SUDOERS_FILE"
+  grep -F -q -- "$SWAG_BACKUP_INSTALL_DIR/backup.sh --ship-existing" "$SWAG_BACKUP_SUDOERS_FILE"
+  grep -F -q -- "$SWAG_BACKUP_INSTALL_DIR/backup.sh $SWAG_BACKUP_DIR/swag-*.dump" "$SWAG_BACKUP_SUDOERS_FILE"
+  ! grep -E 'backup\.sh[[:space:]]*$' "$SWAG_BACKUP_SUDOERS_FILE"
 }

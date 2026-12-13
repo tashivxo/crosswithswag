@@ -4,12 +4,21 @@ set -euo pipefail
 
 log() { printf '%s\n' "$*" >>"${RCLONE_STUB_LOG:?}"; }
 
-# Record non-secret R2 remote flags (never keys, endpoint, or account id).
-log "env RCLONE_CONFIG_R2_TYPE=${RCLONE_CONFIG_R2_TYPE-} RCLONE_CONFIG_R2_PROVIDER=${RCLONE_CONFIG_R2_PROVIDER-} RCLONE_CONFIG_R2_NO_CHECK_BUCKET=${RCLONE_CONFIG_R2_NO_CHECK_BUCKET-} RCLONE_CONFIG_R2_NO_HEAD=${RCLONE_CONFIG_R2_NO_HEAD-}"
+# Record non-secret rclone remote flags (never keys, endpoint, or account id).
+while IFS='=' read -r k v; do
+  case "$k" in
+    RCLONE_CONFIG_*ACCESS_KEY* | RCLONE_CONFIG_*SECRET* | RCLONE_CONFIG_*ENDPOINT*)
+      continue
+      ;;
+    RCLONE_CONFIG_*)
+      log "env $k=$v"
+      ;;
+  esac
+done < <(env)
 
 remote_to_path() {
   local spec="$1"
-  spec="${spec#r2:}"
+  spec="${spec#*:}"
   printf '%s/%s' "${RCLONE_STUB_ROOT:?}" "$spec"
 }
 
@@ -56,6 +65,11 @@ shift || true
 if [[ "${RCLONE_STUB_FAIL:-0}" == "1" && "$cmd" == "copyto" ]]; then
   log "FAIL $cmd $*"
   echo "rclone stub: simulated copyto failure" >&2
+  exit 1
+fi
+if [[ "${RCLONE_STUB_FAIL:-}" == "lsf" && "$cmd" == "lsf" ]]; then
+  log "FAIL $cmd $*"
+  echo "rclone stub: simulated lsf failure" >&2
   exit 1
 fi
 

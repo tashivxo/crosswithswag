@@ -159,6 +159,18 @@ teardown() {
   assert_rclone_r2_compat_env
 }
 
+@test "rclone flags apply to SWAG_BACKUP_R2_REMOTE, not only a hardcoded r2 name" {
+  export SWAG_BACKUP_NOW=2026-12-11
+  export SWAG_BACKUP_R2_REMOTE=offsite
+  run "$BACKUP_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -q 'RCLONE_CONFIG_OFFSITE_PROVIDER=Cloudflare' "$RCLONE_STUB_LOG"
+  grep -q 'RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET=true' "$RCLONE_STUB_LOG"
+  grep -q 'RCLONE_CONFIG_OFFSITE_NO_HEAD=true' "$RCLONE_STUB_LOG"
+  grep -E -q '^copyto .* offsite:crosswithswag-db-backups/daily/' "$RCLONE_STUB_LOG"
+}
+
 @test "nightly dump is read-only against swag-postgres and the live swag database" {
   export SWAG_BACKUP_NOW=2026-12-11
   run "$BACKUP_SH"

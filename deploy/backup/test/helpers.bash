@@ -81,12 +81,17 @@ install_test_setup() {
   export SWAG_BACKUP_DIR="$TEST_ROOT/backups"
   export APT_GET_STUB_LOG="$TEST_ROOT/apt-get.log"
   export SUDO_STUB_LOG="$TEST_ROOT/sudo.log"
+  export VISUDO_STUB_LOG="$TEST_ROOT/visudo.log"
   export ID_STUB_UID="${ID_STUB_UID:-0}"
+  export SWAG_BACKUP_SUDOERS_FILE="$TEST_ROOT/sudoers.d/crosswithswag-backup"
+  export SWAG_BACKUP_SYSTEMD_DIR="$TEST_ROOT/systemd"
 
   bin="$TEST_ROOT/bin"
-  mkdir -p "$bin" "$SWAG_BACKUP_ETC" "$SWAG_BACKUP_INSTALL_DIR" "$SWAG_BACKUP_DIR"
+  mkdir -p "$bin" "$SWAG_BACKUP_ETC" "$SWAG_BACKUP_INSTALL_DIR" "$SWAG_BACKUP_DIR" \
+    "$TEST_ROOT/sudoers.d" "$SWAG_BACKUP_SYSTEMD_DIR"
   : >"$APT_GET_STUB_LOG"
   : >"$SUDO_STUB_LOG"
+  : >"$VISUDO_STUB_LOG"
 
   # Real tools the installer and bats assertions may call. Omit age and rclone
   # so install.sh takes the "package missing" path.
@@ -116,6 +121,10 @@ EOF
   printf 'DEBIAN_FRONTEND=%s\n' "${DEBIAN_FRONTEND-UNSET}"
   printf 'argv:%s\n' "$(printf ' %s' "$@")"
 } >>"${APT_GET_STUB_LOG:?}"
+if [[ "${APT_GET_STUB_FAIL:-0}" == "1" ]]; then
+  echo "apt-get stub: simulated failure" >&2
+  exit 1
+fi
 exit 0
 EOF
   chmod +x "$bin/apt-get"
@@ -135,12 +144,28 @@ EOF
 
   cat >"$bin/visudo" <<'EOF'
 #!/usr/bin/env bash
+dest_exists=no
+if [[ -n "${SWAG_BACKUP_SUDOERS_FILE:-}" && -f "${SWAG_BACKUP_SUDOERS_FILE}" ]]; then
+  dest_exists=yes
+fi
+printf 'visudo dest_exists=%s argv:%s\n' "$dest_exists" "$(printf ' %s' "$@")" >>"${VISUDO_STUB_LOG:?}"
+if [[ "${VISUDO_STUB_FAIL:-0}" == "1" ]]; then
+  echo "visudo stub: simulated invalid sudoers" >&2
+  exit 1
+fi
 exit 0
 EOF
   chmod +x "$bin/visudo"
 
   export PATH="$bin"
   umask 077
+}
+
+# command -v age/rclone succeed so install.sh continues past package install.
+install_provide_tools() {
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$TEST_ROOT/bin/age"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$TEST_ROOT/bin/rclone"
+  chmod +x "$TEST_ROOT/bin/age" "$TEST_ROOT/bin/rclone"
 }
 
 assert_rclone_r2_compat_env() {

@@ -100,6 +100,15 @@ put_object() {
   [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-not-a-timestamp.dump.age" ]
 }
 
+@test "failed rclone listing exits non-zero instead of treating the prefix as empty" {
+  put_object daily "swag-20261210T000000Z.dump.age"
+  export RCLONE_STUB_FAIL=lsf
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"nothing in daily/"* ]]
+}
+
 @test "missing r2.env escape hatch: prune warns and exits 0" {
   rm -f "$SWAG_BACKUP_ETC/r2.env"
   run "$PRUNE_SH"
