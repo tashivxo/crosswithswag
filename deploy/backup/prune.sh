@@ -44,11 +44,11 @@ delete_pair() {
     return 0
   fi
   rclone deletefile "$dest_age"
-  # Empty lsjson (`[]`) means the sidecar is absent (older uploads). A non-zero
-  # rclone exit is an error and must fail the prune (set -e), not look like
-  # "no sidecar".
+  # rclone 1.60.1 pretty-prints an empty listing as '[' and ']' on separate
+  # lines, not `[]`. Detect a real object by a "Name" key. A non-zero rclone
+  # exit is an error (set -e). deletefile is only for a confirmed-present sidecar.
   listing="$(rclone lsjson "$dest_sha")"
-  if [[ -n "$listing" && "$listing" != "[]" ]]; then
+  if grep -Fq '"Name"' <<<"$listing"; then
     rclone deletefile "$dest_sha"
   fi
   log "deleted ${prefix}/${age_name}"

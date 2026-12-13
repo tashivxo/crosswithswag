@@ -56,23 +56,40 @@ encrypt_dump() {
 
 write_sha256() {
   local src="$1" dest="$2"
+  local named="${3:-$(basename "$src")}"
   local hash
   hash="$(sha256sum "$src" | awk '{print $1}')"
-  printf '%s  %s\n' "$hash" "$(basename "$src")" >"$dest.tmp"
+  printf '%s  %s\n' "$hash" "$named" >"$dest.tmp"
   mv "$dest.tmp" "$dest"
 }
 
-# Upload ciphertext + plaintext sha256 sidecar to each prefix. Then drop local plaintext copies we created.
+# Open the dump once and copy from that fd so a later symlink swap is not hashed/encrypted.
 ship_encrypted() {
   local dump="$1"
   shift
   local prefixes=("$@")
-  local stem enc sha prefix
+  local stem enc sha prefix fd copy path_id fd_id
   stem="$(basename "$dump" .dump)"
   enc="$WORK/${stem}.dump.age"
   sha="$WORK/${stem}.dump.sha256"
-  write_sha256 "$dump" "$sha"
-  encrypt_dump "$dump" "$enc"
+  copy="$WORK/${stem}.dump.fdcopy"
+  exec {fd}<"$dump" || die "cannot open dump"
+  if [[ ! -f /proc/self/fd/${fd} ]]; then
+    exec {fd}<&-
+    die "dump fd is not a regular file"
+  fi
+  path_id="$(stat -c '%d:%i' -- "$dump")"
+  fd_id="$(stat -L -c '%d:%i' "/proc/self/fd/${fd}")"
+  if [[ "$path_id" != "$fd_id" ]]; then
+    exec {fd}<&-
+    die "dump path changed after open"
+  fi
+  cat <&"$fd" >"$copy"
+  exec {fd}<&-
+  [[ -s "$copy" ]] || die "dump is empty"
+  write_sha256 "$copy" "$sha" "${stem}.dump"
+  encrypt_dump "$copy" "$enc"
+  rm -f "$copy"
   export_rclone_env
   for prefix in "${prefixes[@]}"; do
     log "uploading to ${REMOTE_NAME}:${BUCKET}/${prefix}/"
@@ -96,17 +113,21 @@ nightly() {
   log "nightly backup shipped (${prefixes[*]})"
 }
 
-# Sudoers `swag-*.dump` is not a sandbox (`*` matches `/` and spaces). Resolve
-# the path and require a dump file directly under BACKUP_DIR.
+# Sudoers `swag-*.dump` is not a sandbox (`*` matches `/` and spaces). Require a
+# regular file (not a symlink/dir) then resolve and require it directly under BACKUP_DIR.
 validate_dump_path() {
   local dump="$1"
   local dump_real dir_real base
   local name_re='^swag-[A-Za-z0-9T._-]+\.dump$'
   [[ -n "$dump" ]] || die "dump path is empty"
+  [[ ! -L "$dump" ]] || die "dump path is a symlink"
+  [[ -f "$dump" ]] || die "dump is not a regular file"
   command -v realpath >/dev/null 2>&1 || die "realpath is required to validate dump paths"
   dump_real="$(realpath -e -- "$dump")" || die "dump not found: ${dump}"
   dir_real="$(realpath -e -- "$BACKUP_DIR")" || die "BACKUP_DIR does not exist: ${BACKUP_DIR}"
   [[ "$(dirname "$dump_real")" == "$dir_real" ]] || die "dump must be directly under ${dir_real}"
+  [[ ! -L "$dump_real" ]] || die "resolved dump path is a symlink"
+  [[ -f "$dump_real" ]] || die "resolved dump is not a regular file"
   base="$(basename "$dump_real")"
   [[ "$base" =~ $name_re ]] || die "dump basename must match ${name_re}: ${base}"
   [[ -s "$dump_real" ]] || die "dump is empty"
@@ -126,16 +147,16 @@ ship_existing() {
   prepare_work
   export_rclone_env
   mkdir -p "$BACKUP_DIR"
-  local f base count=0
+  local f dump base count=0
   shopt -s nullglob
   for f in "$BACKUP_DIR"/swag-*.dump; do
-    [[ -f "$f" && -s "$f" ]] || continue
-    base="$(basename "$f")"
+    dump="$(validate_dump_path "$f")"
+    base="$(basename "$dump")"
     if already_shipped "$base"; then
       log "already shipped: $base"
       continue
     fi
-    ship_encrypted "$f" predeploy
+    ship_encrypted "$dump" predeploy
     mark_shipped "$base"
     count=$((count + 1))
   done
@@ -144,6 +165,9 @@ ship_existing() {
 
 main() {
   acquire_lock
+  if [[ $# -ge 1 && -z "$1" ]]; then
+    die "empty dump path"
+  fi
   case "${1:-}" in
     -h | --help)
       [[ $# -eq 1 ]] || die "unexpected extra arguments"
