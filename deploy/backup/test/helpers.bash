@@ -144,6 +144,14 @@ if [[ "$action" == "update" && "${APT_GET_STUB_FAIL:-0}" == "update" ]]; then
   echo "apt-get stub: simulated update failure" >&2
   exit 1
 fi
+# Plant age/rclone then fail update so `apt-get update || true` cannot hide it.
+if [[ "$action" == "update" && "${APT_GET_STUB_FAIL:-0}" == "update-plant" ]]; then
+  printf '#!/usr/bin/env bash\nexit 0\n' >"${TEST_ROOT:?}/bin/age"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"${TEST_ROOT}/bin/rclone"
+  chmod +x "${TEST_ROOT}/bin/age" "${TEST_ROOT}/bin/rclone"
+  echo "apt-get stub: simulated update failure after planting binaries" >&2
+  exit 1
+fi
 if [[ "$action" == "install" && ( "${APT_GET_STUB_FAIL:-0}" == "install" || "${APT_GET_STUB_FAIL:-0}" == "1" ) ]]; then
   if [[ -n "$pkg" ]]; then
     printf '#!/usr/bin/env bash\nexit 0\n' >"${TEST_ROOT:?}/bin/${pkg}"

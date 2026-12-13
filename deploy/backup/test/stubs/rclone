@@ -130,8 +130,8 @@ case "$cmd" in
       done
       printf ']\n'
     else
-      # Missing object: empty listing (not an rclone error).
-      printf '[]\n'
+      # rclone 1.60.1 pretty-prints an empty listing as two lines, not `[]`.
+      printf '[\n]\n'
     fi
     ;;
   lsf)
@@ -165,6 +165,10 @@ case "$cmd" in
   deletefile | delete)
     target="${1:?}"
     path="$(remote_to_path "$target")"
+    if [[ ! -e "$path" ]]; then
+      echo "rclone stub: not found: $target" >&2
+      exit 1
+    fi
     rm -f "$path"
     ;;
   cat)

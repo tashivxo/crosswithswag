@@ -231,6 +231,53 @@ teardown() {
   fi
 }
 
+@test "dump path that is a symlink to a file outside BACKUP_DIR is rejected" {
+  mkdir -p "$TEST_ROOT/outside"
+  write_dump "$TEST_ROOT/outside/secret.dump"
+  ln -s "$TEST_ROOT/outside/secret.dump" "$SWAG_BACKUP_DIR/swag-20261211T010203Z.dump"
+  run "$BACKUP_SH" "$SWAG_BACKUP_DIR/swag-20261211T010203Z.dump"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  if grep -q copyto "$RCLONE_STUB_LOG"; then
+    echo "unexpected copyto for symlink dump path" >&2
+    false
+  fi
+}
+
+@test "ship-existing refuses a symlink pointing outside BACKUP_DIR" {
+  mkdir -p "$TEST_ROOT/outside"
+  write_dump "$TEST_ROOT/outside/secret.dump"
+  ln -s "$TEST_ROOT/outside/secret.dump" "$SWAG_BACKUP_DIR/swag-20261211T010203Z.dump"
+  run "$BACKUP_SH" --ship-existing
+  echo "$output"
+  [ "$status" -ne 0 ]
+  if grep -q copyto "$RCLONE_STUB_LOG"; then
+    echo "unexpected copyto for ship-existing symlink" >&2
+    false
+  fi
+}
+
+@test "directory named swag-x.dump is rejected" {
+  mkdir -p "$SWAG_BACKUP_DIR/swag-20261211T010203Z.dump"
+  run "$BACKUP_SH" "$SWAG_BACKUP_DIR/swag-20261211T010203Z.dump"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  if grep -q copyto "$RCLONE_STUB_LOG"; then
+    echo "unexpected copyto for directory dump path" >&2
+    false
+  fi
+}
+
+@test "empty string argument is rejected" {
+  run "$BACKUP_SH" ""
+  echo "$output"
+  [ "$status" -ne 0 ]
+  if grep -q copyto "$RCLONE_STUB_LOG"; then
+    echo "unexpected copyto for empty dump path" >&2
+    false
+  fi
+}
+
 @test "unknown flags are rejected" {
   run "$BACKUP_SH" --predeploy
   echo "$output"

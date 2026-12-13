@@ -112,7 +112,7 @@ put_object() {
   [ "$status" -ne 0 ]
 }
 
-@test "missing sidecar empty lsjson is not a prune failure" {
+@test "missing sidecar two-line empty lsjson is not a prune failure" {
   local d
   for d in 01 02 03 04 05 06 07 08; do
     put_object daily "swag-202612${d}T000000Z.dump.age"
@@ -120,6 +120,7 @@ put_object() {
   run "$PRUNE_SH"
   echo "$output"
   [ "$status" -eq 0 ]
+  [[ "$output" == *"prune complete"* ]]
   [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261201T000000Z.dump.age" ]
   [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261208T000000Z.dump.age" ]
 }

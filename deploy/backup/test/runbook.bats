@@ -30,6 +30,8 @@ setup() {
   [ -f "$RUNBOOK" ]
   grep -q realpath "$RUNBOOK"
   grep -q 'swag-[A-Za-z0-9T._-]' "$RUNBOOK"
+  grep -Eqi 'symlink|regular file' "$RUNBOOK"
+  grep -q -- '--ship-existing' "$RUNBOOK"
   run grep -E 'with \*\*only\*\* `--ship-existing` or a `SWAG_BACKUP_DIR/swag-\*\.dump`' "$RUNBOOK"
   echo "$output"
   [ "$status" -ne 0 ]

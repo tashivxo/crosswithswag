@@ -63,6 +63,14 @@ teardown() {
   [ ! -e "$TEST_ROOT/bin/age" ]
 }
 
+@test "install.sh exits non-zero when apt-get update fails after planting the binary" {
+  export APT_GET_STUB_FAIL=update-plant
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [ -x "$TEST_ROOT/bin/age" ]
+}
+
 @test "install.sh uses SWAG_BACKUP_DIR for the local dump directory" {
   install_provide_tools
   export SWAG_BACKUP_DIR="$TEST_ROOT/dumps-from-install"
