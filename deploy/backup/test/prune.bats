@@ -100,6 +100,30 @@ put_object() {
   [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-not-a-timestamp.dump.age" ]
 }
 
+@test "failed rclone sidecar lsjson exits non-zero instead of treating it as no sidecar" {
+  local d
+  for d in 01 02 03 04 05 06 07 08; do
+    put_object daily "swag-202612${d}T000000Z.dump.age"
+    put_object daily "swag-202612${d}T000000Z.dump.sha256"
+  done
+  export RCLONE_STUB_FAIL=lsjson
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+}
+
+@test "missing sidecar empty lsjson is not a prune failure" {
+  local d
+  for d in 01 02 03 04 05 06 07 08; do
+    put_object daily "swag-202612${d}T000000Z.dump.age"
+  done
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261201T000000Z.dump.age" ]
+  [ -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/swag-20261208T000000Z.dump.age" ]
+}
+
 @test "failed rclone listing exits non-zero instead of treating the prefix as empty" {
   put_object daily "swag-20261210T000000Z.dump.age"
   export RCLONE_STUB_FAIL=lsf

@@ -47,10 +47,20 @@ teardown() {
 }
 
 @test "install.sh exits non-zero when apt-get install fails" {
-  export APT_GET_STUB_FAIL=1
+  # Stub creates age/rclone on PATH then exits 1 so `apt-get … || true` cannot hide it.
+  export APT_GET_STUB_FAIL=install
   run "$INSTALL_SH"
   echo "$output"
   [ "$status" -ne 0 ]
+  [ -x "$TEST_ROOT/bin/age" ]
+}
+
+@test "install.sh exits non-zero when apt-get update fails" {
+  export APT_GET_STUB_FAIL=update
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [ ! -e "$TEST_ROOT/bin/age" ]
 }
 
 @test "install.sh uses SWAG_BACKUP_DIR for the local dump directory" {

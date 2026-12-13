@@ -171,6 +171,76 @@ teardown() {
   grep -E -q '^copyto .* offsite:crosswithswag-db-backups/daily/' "$RCLONE_STUB_LOG"
 }
 
+@test "dump path that escapes BACKUP_DIR via sudoers glob is rejected" {
+  mkdir -p "$SWAG_BACKUP_DIR/swag-" "$TEST_ROOT/outside"
+  write_dump "$TEST_ROOT/outside/evil.dump"
+  sneak="$SWAG_BACKUP_DIR/swag-/../../outside/evil.dump"
+  run "$BACKUP_SH" "$sneak"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  if grep -q copyto "$RCLONE_STUB_LOG"; then
+    echo "unexpected copyto for escaped dump path" >&2
+    false
+  fi
+}
+
+@test "dump basename must match swag-[A-Za-z0-9T._-]+.dump" {
+  write_dump "$SWAG_BACKUP_DIR/not-a-swag.dump"
+  run "$BACKUP_SH" "$SWAG_BACKUP_DIR/not-a-swag.dump"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  if grep -q copyto "$RCLONE_STUB_LOG"; then
+    echo "unexpected copyto for invalid basename" >&2
+    false
+  fi
+}
+
+@test "dump not directly under BACKUP_DIR is rejected" {
+  mkdir -p "$SWAG_BACKUP_DIR/nested"
+  dump="$SWAG_BACKUP_DIR/nested/swag-20261211T010203Z.dump"
+  write_dump "$dump"
+  run "$BACKUP_SH" "$dump"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  if grep -q copyto "$RCLONE_STUB_LOG"; then
+    echo "unexpected copyto for nested dump path" >&2
+    false
+  fi
+}
+
+@test "extra arguments are rejected" {
+  dump="$SWAG_BACKUP_DIR/swag-20261211T010203Z-pre-abc1234.dump"
+  write_dump "$dump"
+  run "$BACKUP_SH" "$dump" extra
+  echo "$output"
+  [ "$status" -ne 0 ]
+  if grep -q copyto "$RCLONE_STUB_LOG"; then
+    echo "unexpected copyto with extra dump arguments" >&2
+    false
+  fi
+}
+
+@test "extra arguments after --ship-existing are rejected" {
+  write_dump "$SWAG_BACKUP_DIR/swag-20261211T010203Z-pre-abc1234.dump"
+  run "$BACKUP_SH" --ship-existing extra
+  echo "$output"
+  [ "$status" -ne 0 ]
+  if grep -q copyto "$RCLONE_STUB_LOG"; then
+    echo "unexpected copyto with extra --ship-existing arguments" >&2
+    false
+  fi
+}
+
+@test "unknown flags are rejected" {
+  run "$BACKUP_SH" --predeploy
+  echo "$output"
+  [ "$status" -ne 0 ]
+  if grep -q copyto "$RCLONE_STUB_LOG"; then
+    echo "unexpected copyto for unknown flag" >&2
+    false
+  fi
+}
+
 @test "nightly dump is read-only against swag-postgres and the live swag database" {
   export SWAG_BACKUP_NOW=2026-12-11
   run "$BACKUP_SH"

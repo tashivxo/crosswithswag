@@ -72,6 +72,11 @@ if [[ "${RCLONE_STUB_FAIL:-}" == "lsf" && "$cmd" == "lsf" ]]; then
   echo "rclone stub: simulated lsf failure" >&2
   exit 1
 fi
+if [[ "${RCLONE_STUB_FAIL:-}" == "lsjson" && "$cmd" == "lsjson" ]]; then
+  log "FAIL $cmd $*"
+  echo "rclone stub: simulated lsjson failure" >&2
+  exit 1
+fi
 
 log "$cmd $*"
 
@@ -125,8 +130,8 @@ case "$cmd" in
       done
       printf ']\n'
     else
-      echo "rclone stub: not found: $target" >&2
-      exit 1
+      # Missing object: empty listing (not an rclone error).
+      printf '[]\n'
     fi
     ;;
   lsf)

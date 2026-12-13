@@ -121,8 +121,35 @@ EOF
   printf 'DEBIAN_FRONTEND=%s\n' "${DEBIAN_FRONTEND-UNSET}"
   printf 'argv:%s\n' "$(printf ' %s' "$@")"
 } >>"${APT_GET_STUB_LOG:?}"
-if [[ "${APT_GET_STUB_FAIL:-0}" == "1" ]]; then
-  echo "apt-get stub: simulated failure" >&2
+
+action=""
+pkg=""
+for arg in "$@"; do
+  case "$arg" in
+    update) action=update ;;
+    install) action=install ;;
+    -*) ;;
+    *)
+      if [[ "$action" == "install" && -z "$pkg" ]]; then
+        pkg="$arg"
+      fi
+      ;;
+  esac
+done
+
+# APT_GET_STUB_FAIL=update: fail update (never reaches install).
+# APT_GET_STUB_FAIL=install|1: create the package binary on PATH, then exit 1
+# so a `|| true` on apt-get install cannot hide the failure.
+if [[ "$action" == "update" && "${APT_GET_STUB_FAIL:-0}" == "update" ]]; then
+  echo "apt-get stub: simulated update failure" >&2
+  exit 1
+fi
+if [[ "$action" == "install" && ( "${APT_GET_STUB_FAIL:-0}" == "install" || "${APT_GET_STUB_FAIL:-0}" == "1" ) ]]; then
+  if [[ -n "$pkg" ]]; then
+    printf '#!/usr/bin/env bash\nexit 0\n' >"${TEST_ROOT:?}/bin/${pkg}"
+    chmod +x "${TEST_ROOT}/bin/${pkg}"
+  fi
+  echo "apt-get stub: simulated install failure" >&2
   exit 1
 fi
 exit 0
