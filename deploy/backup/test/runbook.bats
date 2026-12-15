@@ -49,3 +49,49 @@ setup() {
   [ -f "$RUNBOOK" ]
   grep -Eqi 'sha256.*before|sidecar before|\.sha256.*first' "$RUNBOOK"
 }
+
+@test "runbook documents ship-existing skipped-count summary warning" {
+  [ -f "$RUNBOOK" ]
+  grep -q -- '--ship-existing' "$RUNBOOK"
+  grep -Eqi 'skipped [0-9]|skip count|skipped-count|invalid dump' "$RUNBOOK"
+}
+
+@test "runbook documents exact sidecar presence check" {
+  [ -f "$RUNBOOK" ]
+  grep -Eqi 'sidecar/Name|<sidecar>/|objects under .sidecar' "$RUNBOOK"
+}
+
+@test "runbook documents remote md5 verify and multipart size fallback" {
+  [ -f "$RUNBOOK" ]
+  grep -Eqi 'md5|hashsum' "$RUNBOOK"
+  grep -Eqi 'multipart' "$RUNBOOK"
+  grep -Eqi 'upload verify mode' "$RUNBOOK"
+  grep -Eqi 'hashsum' "$RUNBOOK"
+  grep -Eqi 'lsjson' "$RUNBOOK"
+  # rclone 1.60.1 never returns ETag; do not document a non-multipart ETag warning.
+  run grep -Ei 'etag is not multipart|not multipart \(no' "$RUNBOOK"
+  echo "$output"
+  [ "$status" -ne 0 ]
+}
+
+@test "runbook documents restore-test sha256 sidecar check before pg_restore" {
+  [ -f "$RUNBOOK" ]
+  grep -Eq 'restore-test' "$RUNBOOK"
+  grep -Eqi 'sha256sum -c' "$RUNBOOK"
+  grep -Eqi 'before pg_restore|before restore|sidecar.*pg_restore' "$RUNBOOK"
+}
+
+@test "runbook documents VPS restore timer is a no-op without identity" {
+  [ -f "$RUNBOOK" ]
+  grep -Eqi 'no-op' "$RUNBOOK"
+  grep -Eqi 'identity' "$RUNBOOK"
+  grep -Eqi 'admin (PC|machine|workstation)' "$RUNBOOK"
+  grep -F -q 'not from the VPS timer' "$RUNBOOK"
+  grep -Eqi 'sidecar mismatch fails closed' "$RUNBOOK"
+  grep -Eqi 'stays in the bucket|remain in the bucket|left in the bucket' "$RUNBOOK"
+  grep -Eqi 'md5 or size mismatch|MD5 or size mismatch' "$RUNBOOK"
+  grep -Eqi 'alert' "$RUNBOOK"
+  grep -Eqi 'deletefile|rclone delete' "$RUNBOOK"
+  grep -Eq '#78' "$RUNBOOK"
+  grep -F -q 'sidecar is missing or empty' "$RUNBOOK"
+}

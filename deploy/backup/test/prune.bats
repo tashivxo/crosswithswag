@@ -171,3 +171,27 @@ put_object() {
   [[ "$output" == *"WARNING"* ]]
   [[ "$output" == *"r2.env"* ]]
 }
+
+@test "object at sidecar/Name does not count as sidecar presence" {
+  local d stem="swag-20261201T000000Z.dump"
+  local spoof_dir="$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/${stem}.sha256"
+  for d in 01 02 03 04 05 06 07 08; do
+    put_object daily "swag-202612${d}T000000Z.dump.age"
+    if [[ "$d" != "01" ]]; then
+      put_object daily "swag-202612${d}T000000Z.dump.sha256"
+    fi
+  done
+  mkdir -p "$spoof_dir"
+  printf 'not-the-sidecar\n' >"$spoof_dir/Name"
+
+  run "$PRUNE_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"prune complete"* ]]
+  [ ! -f "$RCLONE_STUB_ROOT/crosswithswag-db-backups/daily/${stem}.age" ]
+  [ -f "$spoof_dir/Name" ]
+  if grep -E -q "^deletefile .*${stem}\\.sha256$" "$RCLONE_STUB_LOG"; then
+    echo "deletefile ran on a spoofed sidecar path" >&2
+    false
+  fi
+}

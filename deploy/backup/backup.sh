@@ -85,9 +85,15 @@ ship_encrypted() {
     die "dump path changed after open"
   fi
   cat <&"$fd" >"$copy"
+  if [[ ! -s "$copy" ]]; then
+    exec {fd}<&-
+    die "dump is empty"
+  fi
+  # Hash the held inode via /proc/self/fd so a post-open path swap cannot
+  # change the sidecar. Reopening "$dump" (or "$copy") by path turns the
+  # post-open swap test red.
+  write_sha256 "/proc/self/fd/${fd}" "$sha" "${stem}.dump"
   exec {fd}<&-
-  [[ -s "$copy" ]] || die "dump is empty"
-  write_sha256 "$copy" "$sha" "${stem}.dump"
   encrypt_dump "$copy" "$enc"
   rm -f "$copy"
   export_rclone_env
@@ -202,7 +208,7 @@ ship_existing() {
   prepare_work
   export_rclone_env
   mkdir -p "$BACKUP_DIR"
-  local f dump base count=0 failed=0 rc
+  local f dump base count=0 failed=0 skipped=0 rc
   shopt -s nullglob
   for f in "$BACKUP_DIR"/swag-*.dump; do
     rc=0
@@ -212,6 +218,7 @@ ship_existing() {
     fi
     if [[ "$rc" -ne 0 ]]; then
       warn "skipping ${f}: ${dump}"
+      skipped=$((skipped + 1))
       continue
     fi
     base="$(basename "$dump")"
@@ -233,6 +240,9 @@ ship_existing() {
     fi
   done
   log "ship-existing complete ($count new)"
+  if [[ "$skipped" -gt 0 ]]; then
+    warn "skipped ${skipped} invalid dump(s) (symlink, non-regular, or bad name)"
+  fi
   if [[ "$failed" -ne 0 ]]; then
     die "one or more valid dumps failed to ship"
   fi

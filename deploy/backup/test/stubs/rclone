@@ -22,6 +22,36 @@ remote_to_path() {
   printf '%s/%s' "${RCLONE_STUB_ROOT:?}" "$spec"
 }
 
+lsjson_target() {
+  local a target=""
+  for a in "$@"; do
+    case "$a" in
+      -*) ;;
+      *) target="$a" ;;
+    esac
+  done
+  printf '%s' "$target"
+}
+
+lsjson_want_hash() {
+  local a
+  for a in "$@"; do
+    if [[ "$a" == "--hash" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+file_md5() {
+  local path="$1"
+  if [[ -n "${RCLONE_STUB_MD5:-}" ]]; then
+    printf '%s' "$RCLONE_STUB_MD5"
+    return 0
+  fi
+  md5sum -- "$path" | awk '{print $1}'
+}
+
 # Strip rclone global flags we do not care about; keep the subcommand.
 args=()
 while [[ $# -gt 0 ]]; do
@@ -32,7 +62,7 @@ while [[ $# -gt 0 ]]; do
     --quiet | -q | --checksum | --ignore-times | --no-check-dest | --s3-no-check-bucket)
       shift
       ;;
-    --recursive | -R | --stat | --files-only | --absolute)
+    --recursive | -R | --stat | --files-only | --absolute | --hash)
       args+=("$1")
       shift
       ;;
@@ -93,16 +123,63 @@ if [[ "${RCLONE_STUB_FAIL:-}" == "lsjson" && "$cmd" == "lsjson" ]]; then
   echo "rclone stub: simulated lsjson failure" >&2
   exit 1
 fi
+# Fail only lsjson --hash so size-fallback lsjson can still succeed.
+if [[ "${RCLONE_STUB_FAIL_LSJSON_HASH:-0}" == "1" && "$cmd" == "lsjson" ]] && lsjson_want_hash "$@"; then
+  log "FAIL $cmd $*"
+  echo "rclone stub: simulated lsjson --hash failure" >&2
+  exit 1
+fi
 
 log "$cmd $*"
+
+# Distinct from NO_MD5: hashsum exits non-zero while lsjson --hash can still
+# return a lowercase md5, matching real rclone when hashsum fails.
+if [[ "${RCLONE_STUB_HASHSUM_FAIL:-0}" == "1" && ( "$cmd" == "hashsum" || "$cmd" == "md5sum" ) ]]; then
+  echo "rclone stub: simulated hashsum failure" >&2
+  exit 1
+fi
+# Multipart / no MD5 ETag: rclone omits the file from hashsum output (exit 0).
+if [[ "${RCLONE_STUB_NO_MD5:-0}" == "1" && ( "$cmd" == "hashsum" || "$cmd" == "md5sum" ) ]]; then
+  echo "rclone stub: md5 unavailable (multipart)" >&2
+  exit 0
+fi
 
 case "$cmd" in
   copyto)
     src="${1:?}"
     dst="${2:?}"
-    dest="$(remote_to_path "$dst")"
-    mkdir -p "$(dirname "$dest")"
-    cp "$src" "$dest"
+    if [[ "$src" == *:* && ! -f "$src" ]]; then
+      from="$(remote_to_path "$src")"
+      mkdir -p "$(dirname "$dst")"
+      cp "$from" "$dst"
+    else
+      dest="$(remote_to_path "$dst")"
+      mkdir -p "$(dirname "$dest")"
+      cp "$src" "$dest"
+    fi
+    ;;
+  hashsum | md5sum)
+    algo=""
+    target=""
+    if [[ "$cmd" == "md5sum" ]]; then
+      target="${1:?}"
+    else
+      algo="${1:?}"
+      target="${2:?}"
+      case "$algo" in
+        MD5 | md5 | Md5) ;;
+        *)
+          echo "rclone stub: unsupported hash: $algo" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    path="$(remote_to_path "$target")"
+    if [[ ! -f "$path" ]]; then
+      echo "rclone stub: not found: $target" >&2
+      exit 1
+    fi
+    printf '%s  %s\n' "$(file_md5 "$path")" "$(basename "$path")"
     ;;
   copy)
     src="${1:?}"
@@ -123,12 +200,24 @@ case "$cmd" in
     fi
     ;;
   lsjson)
-    target="${1:?}"
+    target="$(lsjson_target "$@")"
+    [[ -n "$target" ]] || {
+      echo "rclone stub: lsjson missing target" >&2
+      exit 1
+    }
     path="$(remote_to_path "$target")"
     if [[ -f "$path" ]]; then
-      size="$(wc -c <"$path" | tr -d ' ')"
+      size="${RCLONE_STUB_LSJSON_SIZE:-$(wc -c <"$path" | tr -d ' ')}"
       name="$(basename "$path")"
-      printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false}]\n' "$name" "$name" "$size"
+      md5="$(file_md5 "$path")"
+      # rclone 1.60.1 lsjson has no ETag field, even with --metadata.
+      # --hash uses lowercase "md5".
+      if lsjson_want_hash "$@" && [[ "${RCLONE_STUB_NO_MD5:-0}" != "1" ]]; then
+        printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false,"Hashes":{"md5":"%s"}}]\n' \
+          "$name" "$name" "$size" "$md5"
+      else
+        printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false}]\n' "$name" "$name" "$size"
+      fi
     elif [[ -d "$path" ]]; then
       printf '['
       first=1

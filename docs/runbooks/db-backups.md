@@ -22,7 +22,10 @@ swag-postgres (live DB `swag`)
   r2:crosswithswag-db-backups/{daily|weekly|monthly|predeploy}/
         │
         ▼
-  verify remote size  →  delete local plaintext (original pre-deploy dumps stay)
+  verify remote MD5 (size if multipart / no MD5 ETag)
+        │
+        ▼
+  delete local plaintext (original pre-deploy dumps stay)
 ```
 
 | Piece | Where |
@@ -117,7 +120,7 @@ From a checkout that contains `deploy/backup/` (after this branch is on the VPS,
 sudo bash deploy/backup/install.sh
 ```
 
-Idempotent. Installs `age` / `rclone` if missing (`env DEBIAN_FRONTEND=noninteractive apt-get …`, then verifies both are on `PATH` and exits non-zero if not), systemd timers, `/etc/crosswithswag/backup` mode 700, empty `r2.env` mode 600 if absent, and a sudoers drop-in (validated with `visudo -cf` on a temp file, then installed mode 0440) so `deploy` can run `/usr/local/lib/crosswithswag/backup/backup.sh` as root with `--ship-existing` or a dump argument that matches the sudoers glob `$BACKUP_DIR/swag-*.dump`. That glob is **not** a path sandbox (`*` matches `/` and spaces). The real guarantee is in `backup.sh`: an explicit dump path must be a regular file (not a symlink or directory) before resolve; `realpath -e` must land directly under `BACKUP_DIR`; the basename must match `^swag-[A-Za-z0-9T._-]+\.dump$`; extra arguments, unknown flags, and an empty-string argument are rejected. `--ship-existing` skips empty `swag-*.dump` files quietly (`deploy-prod.sh` can leave zero-byte files) and skips symlinks, directories, and badly named entries with a WARNING that names the file and the reason; it continues with the rest and exits non-zero only if a valid dump failed to ship. A single explicit dump-path argument still fails hard when invalid. Hash and ciphertext are produced from one opened fd (a plaintext temp copy under `$TMPDIR`; do not point `TMPDIR` at a small tmpfs) so a later symlink swap is not uploaded. The `.sha256` sidecar is uploaded before the `.age` ciphertext so a failed upload cannot leave an orphan `.age`. Re-run after backup script changes.
+Idempotent. Installs `age` / `rclone` if missing (`env DEBIAN_FRONTEND=noninteractive apt-get …`, then verifies both are on `PATH` and exits non-zero if not), systemd timers, `/etc/crosswithswag/backup` mode 700, empty `r2.env` mode 600 if absent, and a sudoers drop-in (validated with `visudo -cf` on a temp file, then installed mode 0440) so `deploy` can run `/usr/local/lib/crosswithswag/backup/backup.sh` as root with `--ship-existing` or a dump argument that matches the sudoers glob `$BACKUP_DIR/swag-*.dump`. That glob is **not** a path sandbox (`*` matches `/` and spaces). The real guarantee is in `backup.sh`: an explicit dump path must be a regular file (not a symlink or directory) before resolve; `realpath -e` must land directly under `BACKUP_DIR`; the basename must match `^swag-[A-Za-z0-9T._-]+\.dump$`; extra arguments, unknown flags, and an empty-string argument are rejected. `--ship-existing` skips empty `swag-*.dump` files quietly (`deploy-prod.sh` can leave zero-byte files) and skips symlinks, directories, and badly named entries with a WARNING that names the file and the reason; it continues with the rest and exits non-zero only if a valid dump failed to ship. When any entries were skipped for symlink, non-regular, or bad-name reasons, a summary WARNING reports the skipped count (`skipped N invalid dump(s)`). All-invalid still exits 0 — zero-byte leftovers are the quiet skip, not that summary. A single explicit dump-path argument still fails hard when invalid. Hash and ciphertext are produced from one opened fd (a plaintext temp copy under `$TMPDIR`; do not point `TMPDIR` at a small tmpfs) so a later symlink swap is not uploaded, including a swap after the fd is open (copy / sha256 / age must not reopen the dump by path). After each `rclone copyto`, `upload_and_verify` compares the remote MD5 (`rclone hashsum MD5` / `lsjson --hash`) to the local ciphertext MD5 for single-part uploads, and falls back to size when R2 has no MD5 ETag (multipart). Mismatch fails the upload. The `.sha256` sidecar is uploaded before the `.age` ciphertext so a failed upload cannot leave an orphan `.age`. Re-run after backup script changes.
 
 ### 6. Ship dumps that already sit on the VPS (once)
 
@@ -125,7 +128,7 @@ Idempotent. Installs `age` / `rclone` if missing (`env DEBIAN_FRONTEND=nonintera
 sudo /usr/local/lib/crosswithswag/backup/backup.sh --ship-existing
 ```
 
-Uploads each valid `/opt/crosswithswag-backups/swag-*.dump` to `predeploy/` exactly once (tracked in `/opt/crosswithswag-backups/.shipped`). Empty dumps are skipped quietly; other invalid candidates are skipped with a warning.
+Uploads each valid `/opt/crosswithswag-backups/swag-*.dump` to `predeploy/` exactly once (tracked in `/opt/crosswithswag-backups/.shipped`). Empty dumps are skipped quietly; other invalid candidates are skipped with a warning. If any were skipped for symlink, non-regular, or bad-name reasons, a summary WARNING includes the skipped count. Exit 0 when nothing valid needed shipping (including all-invalid / all-empty leftover dumps).
 
 ### Temporary deploy escape hatch
 
@@ -195,7 +198,7 @@ Work on an admin machine (or a throwaway container host) that has the **private*
 
 ### Restore test: VPS timer vs admin PC
 
-The monthly systemd unit on the VPS runs `restore-test.sh` **with no identity**. `SWAG_BACKUP_AGE_IDENTITY` must stay unset there (the private key must not live on the VPS). In that case the script warns and **exits 0** — it is a no-op, not a decrypt/restore. That is expected.
+The monthly systemd unit on the VPS runs `restore-test.sh` **with no identity**. `SWAG_BACKUP_AGE_IDENTITY` must stay unset there (the private key must not live on the VPS). In that case the script warns and **exits 0** — it is a no-op, not a decrypt/restore. That is expected. A real restore (download, decrypt, `sha256sum -c`, `pg_restore`) runs from an **admin PC**, not from the VPS timer.
 
 The real restore test runs on an **admin PC** that holds the age identity:
 
@@ -204,7 +207,20 @@ SWAG_BACKUP_ETC=/path/to/etc-backup \
   ./deploy/backup/restore-test.sh --identity /path/to/swag-db-backup.agekey
 ```
 
-Equivalent: `export SWAG_BACKUP_AGE_IDENTITY=/path/to/swag-db-backup.agekey` then run `restore-test.sh` (the `--identity` flag wins if both are set). The script starts a throwaway `postgres:16` container on a random localhost port, isolated from `swag_internal` / `swag_edge`, and always removes it.
+Equivalent: `export SWAG_BACKUP_AGE_IDENTITY=/path/to/swag-db-backup.agekey` then run `restore-test.sh` (the `--identity` flag wins if both are set). The script downloads the latest daily `.age` **and** the `.sha256` sidecar, decrypts to the plaintext basename, and runs `sha256sum -c` **before pg_restore**. A sidecar mismatch fails closed (no restore). Then it starts a throwaway `postgres:16` container on a random localhost port, isolated from `swag_internal` / `swag_edge`, and always removes it.
+
+Daily backups made before PR #78 have no `.sha256` sidecar. `restore-test.sh` fails closed on those objects with `sidecar is missing or empty` until they age out of the 7-day daily retention (or you restore a newer prefix that has a sidecar).
+
+## Integrity failures (MD5 / size mismatch)
+
+`upload_and_verify` does **not** delete a remote object after an MD5 or size mismatch. The bad object **stays in the bucket**. The run exits non-zero and, if `alert.env` is filled, `swag-backup-alert@.service` emails `ALERT_TO`. The non-zero exit and the alert are the only signals — rclone leaves the object in place. Remove it by hand after you confirm it is wrong (sidecar first if both exist):
+
+```bash
+rclone deletefile r2:crosswithswag-db-backups/daily/swag-YYYYMMDDTHHMMSSZ.dump.sha256
+rclone deletefile r2:crosswithswag-db-backups/daily/swag-YYYYMMDDTHHMMSSZ.dump.age
+```
+
+Each upload logs `upload verify mode: md5` or `upload verify mode: size`. A WARNING is logged when `rclone hashsum MD5` or `rclone lsjson --hash` errors. rclone 1.60.1 `lsjson` does not return an ETag, so size fallback does not try to classify multipart vs single-part ETags.
 
 ## Verify backups are running
 
@@ -246,6 +262,8 @@ Prune dry-run:
 ```bash
 sudo /usr/local/lib/crosswithswag/backup/prune.sh --dry-run
 ```
+
+Prune lists the sidecar with `rclone lsjson` **before** deleting `.age`, then deletes a sidecar only when `Name` or `Path` equals the expected basename (for example `swag-….dump.sha256`). A nested object at `<sidecar>/Name` does not count as the sidecar being present, so prune will not fail closed after already deleting the `.age`.
 
 A failed timer should journal an error and, if `alert.env` is filled, email `ALERT_TO`. If the key is missing you still get a loud journal line, not a crash.
 
