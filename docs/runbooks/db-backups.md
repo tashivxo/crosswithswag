@@ -220,7 +220,7 @@ rclone deletefile r2:crosswithswag-db-backups/daily/swag-YYYYMMDDTHHMMSSZ.dump.s
 rclone deletefile r2:crosswithswag-db-backups/daily/swag-YYYYMMDDTHHMMSSZ.dump.age
 ```
 
-Each upload logs `upload verify mode: md5` or `upload verify mode: size`. A WARNING is logged when `rclone hashsum MD5` errors, and when size-fallback runs on an object whose ETag is not multipart (no `-N` suffix).
+Each upload logs `upload verify mode: md5` or `upload verify mode: size`. A WARNING is logged when `rclone hashsum MD5` or `rclone lsjson --hash` errors. rclone 1.60.1 `lsjson` does not return an ETag, so size fallback does not try to classify multipart vs single-part ETags.
 
 ## Verify backups are running
 
