@@ -123,6 +123,12 @@ if [[ "${RCLONE_STUB_FAIL:-}" == "lsjson" && "$cmd" == "lsjson" ]]; then
   echo "rclone stub: simulated lsjson failure" >&2
   exit 1
 fi
+# Fail only lsjson --hash so size-fallback lsjson can still succeed.
+if [[ "${RCLONE_STUB_FAIL_LSJSON_HASH:-0}" == "1" && "$cmd" == "lsjson" ]] && lsjson_want_hash "$@"; then
+  log "FAIL $cmd $*"
+  echo "rclone stub: simulated lsjson --hash failure" >&2
+  exit 1
+fi
 
 log "$cmd $*"
 
@@ -204,20 +210,13 @@ case "$cmd" in
       size="${RCLONE_STUB_LSJSON_SIZE:-$(wc -c <"$path" | tr -d ' ')}"
       name="$(basename "$path")"
       md5="$(file_md5 "$path")"
-      # Real rclone lsjson --hash uses lowercase "md5". Multipart ETags look like hash-N.
-      if [[ -n "${RCLONE_STUB_ETAG:-}" ]]; then
-        etag="$RCLONE_STUB_ETAG"
-      elif [[ "${RCLONE_STUB_NO_MD5:-0}" == "1" ]]; then
-        etag="${md5}-2"
-      else
-        etag="$md5"
-      fi
+      # rclone 1.60.1 lsjson has no ETag field, even with --metadata.
+      # --hash uses lowercase "md5".
       if lsjson_want_hash "$@" && [[ "${RCLONE_STUB_NO_MD5:-0}" != "1" ]]; then
-        printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false,"ETag":"%s","Hashes":{"md5":"%s"}}]\n' \
-          "$name" "$name" "$size" "$etag" "$md5"
+        printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false,"Hashes":{"md5":"%s"}}]\n' \
+          "$name" "$name" "$size" "$md5"
       else
-        printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false,"ETag":"%s"}]\n' \
-          "$name" "$name" "$size" "$etag"
+        printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false}]\n' "$name" "$name" "$size"
       fi
     elif [[ -d "$path" ]]; then
       printf '['

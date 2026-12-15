@@ -65,6 +65,13 @@ setup() {
   [ -f "$RUNBOOK" ]
   grep -Eqi 'md5|hashsum' "$RUNBOOK"
   grep -Eqi 'multipart' "$RUNBOOK"
+  grep -Eqi 'upload verify mode' "$RUNBOOK"
+  grep -Eqi 'hashsum' "$RUNBOOK"
+  grep -Eqi 'lsjson' "$RUNBOOK"
+  # rclone 1.60.1 never returns ETag; do not document a non-multipart ETag warning.
+  run grep -Ei 'etag is not multipart|not multipart \(no' "$RUNBOOK"
+  echo "$output"
+  [ "$status" -ne 0 ]
 }
 
 @test "runbook documents restore-test sha256 sidecar check before pg_restore" {
