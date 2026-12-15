@@ -452,6 +452,10 @@ EOF
   argv_dump="${dir_parent}/${dir_base}/../${dir_base}/$(basename "$dump")"
   [[ "$argv_dump" != "$dump" ]]
 
+  orig_hash="$(sha256sum -- "$dump" | awk '{print $1}')"
+  outside_hash="$(sha256sum -- "$outside" | awk '{print $1}')"
+  : >"$TEST_ROOT/sha256-args.log"
+
   real_cat="$(command -v cat)"
   real_sha256sum="$(command -v sha256sum)"
   real_age="$(command -v age)"
@@ -467,6 +471,7 @@ exec "$real_cat" "\$@"
 EOF
   cat >"$shim/sha256sum" <<EOF
 #!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$TEST_ROOT/sha256-args.log"
 if [[ -e "$dump" && ! -L "$dump" ]]; then
   rm -f "$dump"
   ln -s "$outside" "$dump"
@@ -492,6 +497,13 @@ EOF
     echo "outside content reached the uploaded payload" >&2
     false
   fi
+  sidecar="$RCLONE_STUB_ROOT/crosswithswag-db-backups/predeploy/swag-20261211T010203Z.dump.sha256"
+  [ -f "$sidecar" ]
+  got_hash="$(awk '{print $1}' "$sidecar")"
+  [ "$got_hash" = "$orig_hash" ]
+  [ "$got_hash" != "$outside_hash" ]
+  # Reopening the dump (or the fdcopy) by path for sha256 turns this red.
+  grep -E -q '/proc/self/fd/[0-9]+' "$TEST_ROOT/sha256-args.log"
 }
 
 @test "ship-existing with only invalid dumps exits 0 and warns with skip count" {
@@ -531,6 +543,7 @@ EOF
   echo "$output"
   [ "$status" -eq 0 ]
   grep -E -q '^hashsum MD5 |^md5sum ' "$RCLONE_STUB_LOG"
+  [[ "$output" == *"[swag-backup] upload verify mode: md5"* ]]
   assert_rclone_dest daily
 }
 
@@ -541,5 +554,43 @@ EOF
   echo "$output"
   [ "$status" -eq 0 ]
   grep -E -q '^hashsum |^md5sum |lsjson --hash' "$RCLONE_STUB_LOG"
+  [[ "$output" == *"[swag-backup] upload verify mode: size"* ]]
+  assert_rclone_dest daily
+}
+
+@test "upload verifies md5 via lowercase lsjson hashes when hashsum fails" {
+  export SWAG_BACKUP_NOW=2026-12-11
+  export RCLONE_STUB_HASHSUM_FAIL=1
+  run "$BACKUP_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -E -q 'lsjson --hash' "$RCLONE_STUB_LOG"
+  [[ "$output" == *"[swag-backup] WARNING:"*"hashsum"* ]]
+  [[ "$output" == *"[swag-backup] upload verify mode: md5"* ]]
+  [[ "$output" != *"[swag-backup] upload verify mode: size"* ]]
+  assert_rclone_dest daily
+}
+
+@test "upload warns when size-fallback ETag is not multipart" {
+  export SWAG_BACKUP_NOW=2026-12-11
+  export RCLONE_STUB_NO_MD5=1
+  export RCLONE_STUB_ETAG=0123456789abcdef0123456789abcdef
+  run "$BACKUP_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[swag-backup] upload verify mode: size"* ]]
+  [[ "$output" == *"[swag-backup] WARNING:"*"not multipart"* ]]
+  assert_rclone_dest daily
+}
+
+@test "upload warns when hashsum errors and falls back to size" {
+  export SWAG_BACKUP_NOW=2026-12-11
+  export RCLONE_STUB_HASHSUM_FAIL=1
+  export RCLONE_STUB_NO_MD5=1
+  run "$BACKUP_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[swag-backup] WARNING:"*"hashsum"* ]]
+  [[ "$output" == *"[swag-backup] upload verify mode: size"* ]]
   assert_rclone_dest daily
 }

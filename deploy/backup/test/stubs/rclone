@@ -126,9 +126,16 @@ fi
 
 log "$cmd $*"
 
+# Distinct from NO_MD5: hashsum exits non-zero while lsjson --hash can still
+# return a lowercase md5, matching real rclone when hashsum fails.
+if [[ "${RCLONE_STUB_HASHSUM_FAIL:-0}" == "1" && ( "$cmd" == "hashsum" || "$cmd" == "md5sum" ) ]]; then
+  echo "rclone stub: simulated hashsum failure" >&2
+  exit 1
+fi
+# Multipart / no MD5 ETag: rclone omits the file from hashsum output (exit 0).
 if [[ "${RCLONE_STUB_NO_MD5:-0}" == "1" && ( "$cmd" == "hashsum" || "$cmd" == "md5sum" ) ]]; then
   echo "rclone stub: md5 unavailable (multipart)" >&2
-  exit 1
+  exit 0
 fi
 
 case "$cmd" in
@@ -196,11 +203,21 @@ case "$cmd" in
     if [[ -f "$path" ]]; then
       size="${RCLONE_STUB_LSJSON_SIZE:-$(wc -c <"$path" | tr -d ' ')}"
       name="$(basename "$path")"
-      if lsjson_want_hash "$@" && [[ "${RCLONE_STUB_NO_MD5:-0}" != "1" ]]; then
-        printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false,"Hashes":{"MD5":"%s"}}]\n' \
-          "$name" "$name" "$size" "$(file_md5 "$path")"
+      md5="$(file_md5 "$path")"
+      # Real rclone lsjson --hash uses lowercase "md5". Multipart ETags look like hash-N.
+      if [[ -n "${RCLONE_STUB_ETAG:-}" ]]; then
+        etag="$RCLONE_STUB_ETAG"
+      elif [[ "${RCLONE_STUB_NO_MD5:-0}" == "1" ]]; then
+        etag="${md5}-2"
       else
-        printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false}]\n' "$name" "$name" "$size"
+        etag="$md5"
+      fi
+      if lsjson_want_hash "$@" && [[ "${RCLONE_STUB_NO_MD5:-0}" != "1" ]]; then
+        printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false,"ETag":"%s","Hashes":{"md5":"%s"}}]\n' \
+          "$name" "$name" "$size" "$etag" "$md5"
+      else
+        printf '[{"Path":"%s","Name":"%s","Size":%s,"IsDir":false,"ETag":"%s"}]\n' \
+          "$name" "$name" "$size" "$etag"
       fi
     elif [[ -d "$path" ]]; then
       printf '['

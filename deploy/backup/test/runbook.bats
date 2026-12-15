@@ -79,4 +79,12 @@ setup() {
   grep -Eqi 'no-op' "$RUNBOOK"
   grep -Eqi 'identity' "$RUNBOOK"
   grep -Eqi 'admin (PC|machine|workstation)' "$RUNBOOK"
+  grep -F -q 'not from the VPS timer' "$RUNBOOK"
+  grep -Eqi 'sidecar mismatch fails closed' "$RUNBOOK"
+  grep -Eqi 'stays in the bucket|remain in the bucket|left in the bucket' "$RUNBOOK"
+  grep -Eqi 'md5 or size mismatch|MD5 or size mismatch' "$RUNBOOK"
+  grep -Eqi 'alert' "$RUNBOOK"
+  grep -Eqi 'deletefile|rclone delete' "$RUNBOOK"
+  grep -Eq '#78' "$RUNBOOK"
+  grep -F -q 'sidecar is missing or empty' "$RUNBOOK"
 }
