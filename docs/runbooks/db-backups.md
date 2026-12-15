@@ -209,6 +209,19 @@ SWAG_BACKUP_ETC=/path/to/etc-backup \
 
 Equivalent: `export SWAG_BACKUP_AGE_IDENTITY=/path/to/swag-db-backup.agekey` then run `restore-test.sh` (the `--identity` flag wins if both are set). The script downloads the latest daily `.age` **and** the `.sha256` sidecar, decrypts to the plaintext basename, and runs `sha256sum -c` **before pg_restore**. A sidecar mismatch fails closed (no restore). Then it starts a throwaway `postgres:16` container on a random localhost port, isolated from `swag_internal` / `swag_edge`, and always removes it.
 
+Daily backups made before PR #78 have no `.sha256` sidecar. `restore-test.sh` fails closed on those objects with `sidecar is missing or empty` until they age out of the 7-day daily retention (or you restore a newer prefix that has a sidecar).
+
+## Integrity failures (MD5 / size mismatch)
+
+`upload_and_verify` does **not** delete a remote object after an MD5 or size mismatch. The bad object **stays in the bucket**. The run exits non-zero and, if `alert.env` is filled, `swag-backup-alert@.service` emails `ALERT_TO`. The non-zero exit and the alert are the only signals — rclone leaves the object in place. Remove it by hand after you confirm it is wrong (sidecar first if both exist):
+
+```bash
+rclone deletefile r2:crosswithswag-db-backups/daily/swag-YYYYMMDDTHHMMSSZ.dump.sha256
+rclone deletefile r2:crosswithswag-db-backups/daily/swag-YYYYMMDDTHHMMSSZ.dump.age
+```
+
+Each upload logs `upload verify mode: md5` or `upload verify mode: size`. A WARNING is logged when `rclone hashsum MD5` errors, and when size-fallback runs on an object whose ETag is not multipart (no `-N` suffix).
+
 ## Verify backups are running
 
 ```bash
