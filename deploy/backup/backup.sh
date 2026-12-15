@@ -85,9 +85,15 @@ ship_encrypted() {
     die "dump path changed after open"
   fi
   cat <&"$fd" >"$copy"
+  if [[ ! -s "$copy" ]]; then
+    exec {fd}<&-
+    die "dump is empty"
+  fi
+  # Hash the held inode via /proc/self/fd so a post-open path swap cannot
+  # change the sidecar. Reopening "$dump" (or "$copy") by path turns the
+  # post-open swap test red.
+  write_sha256 "/proc/self/fd/${fd}" "$sha" "${stem}.dump"
   exec {fd}<&-
-  [[ -s "$copy" ]] || die "dump is empty"
-  write_sha256 "$copy" "$sha" "${stem}.dump"
   encrypt_dump "$copy" "$enc"
   rm -f "$copy"
   export_rclone_env

@@ -135,21 +135,31 @@ remote_path() {
 
 # copyto + integrity verify. Single-part R2 objects have an MD5 ETag; multipart
 # uploads do not, so those fall back to size. Destination is the rclone remote
-# path (no secrets).
+# path (no secrets). Logs which verify mode ran. Warns when hashsum errors, or
+# when size-fallback ETag is not multipart (no -N suffix).
 upload_and_verify() {
   set +x
   local src="$1" dest="$2"
-  local local_size remote_size local_md5 remote_md5 hash_line listing
+  local local_size remote_size local_md5 remote_md5 hash_line listing="" etag=""
+  local hashsum_rc=0 lsjson_rc=0
   [[ -s "$src" ]] || die "refusing to upload empty file"
   rclone copyto "$src" "$dest"
 
   remote_md5=""
-  hash_line="$(rclone hashsum MD5 "$dest" 2>/dev/null || true)"
+  hash_line="$(rclone hashsum MD5 "$dest")" || hashsum_rc=$?
+  if [[ "$hashsum_rc" -ne 0 ]]; then
+    warn "rclone hashsum MD5 errored (exit ${hashsum_rc})"
+  fi
   remote_md5="$(printf '%s\n' "$hash_line" | awk 'NF {print $1; exit}')"
   if [[ ! "$remote_md5" =~ ^[0-9a-fA-F]{32}$ ]]; then
     remote_md5=""
-    listing="$(rclone lsjson --hash "$dest" 2>/dev/null || true)"
-    remote_md5="$(printf '%s\n' "$listing" | sed -n 's/.*"MD5":[[:space:]]*"\([0-9a-fA-F]\{32\}\)".*/\1/p' | head -n1)"
+    listing="$(rclone lsjson --hash "$dest")" || lsjson_rc=$?
+    if [[ "$lsjson_rc" -ne 0 ]]; then
+      warn "rclone lsjson --hash errored (exit ${lsjson_rc})"
+      listing=""
+    fi
+    # rclone lsjson --hash writes lowercase "md5"; match case-insensitively.
+    remote_md5="$(printf '%s\n' "$listing" | tr '[:upper:]' '[:lower:]' | sed -n 's/.*"md5":[[:space:]]*"\([0-9a-f]\{32\}\)".*/\1/p' | head -n1)"
   fi
   if [[ "$remote_md5" =~ ^[0-9a-fA-F]{32}$ ]]; then
     local_md5="$(md5sum -- "$src" | awk '{print $1}')"
@@ -158,8 +168,17 @@ upload_and_verify() {
     if [[ "$local_md5" != "$remote_md5" ]]; then
       die "upload verify failed (md5 mismatch)"
     fi
+    log "upload verify mode: md5"
     return 0
   fi
+
+  etag="$(printf '%s\n' "$listing" | tr '[:upper:]' '[:lower:]' | sed -n 's/.*"etag":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)"
+  etag="${etag#\"}"
+  etag="${etag%\"}"
+  if [[ ! "$etag" =~ -[0-9]+$ ]]; then
+    warn "falling back to size verify for object whose ETag is not multipart${etag:+ (${etag})}"
+  fi
+  log "upload verify mode: size"
 
   local_size="$(wc -c <"$src" | tr -d ' ')"
   remote_size="$(rclone lsjson "$dest" | sed -n 's/.*"Size":[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n1)"

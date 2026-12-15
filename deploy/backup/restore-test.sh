@@ -74,7 +74,8 @@ enc="$WORK/$latest"
 dump="$WORK/${latest%.age}"
 sha="$WORK/${latest%.age}.sha256"
 rclone copyto "$(remote_path daily "$latest")" "$enc"
-rclone copyto "$(remote_path daily "${latest%.age}.sha256")" "$sha"
+rclone copyto "$(remote_path daily "${latest%.age}.sha256")" "$sha" \
+  || die "sha256 sidecar is missing or empty"
 [[ -s "$enc" ]] || die "downloaded backup is empty"
 [[ -s "$sha" ]] || die "sha256 sidecar is missing or empty"
 
