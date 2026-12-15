@@ -63,18 +63,30 @@ chmod 600 "$WORK/rclone.conf"
 export RCLONE_CONFIG="$WORK/rclone.conf"
 
 log "listing latest daily backup"
-latest="$(rclone lsf "$(printf '%s:%s/daily/' "$REMOTE_NAME" "$BUCKET")" | grep -E "$PATTERN_NIGHTLY" | sort | tail -n1 || true)"
+latest=""
+listing="$(rclone lsf "$(printf '%s:%s/daily/' "$REMOTE_NAME" "$BUCKET")")"
+if [[ -n "$listing" ]]; then
+  latest="$(printf '%s\n' "$listing" | grep -E "$PATTERN_NIGHTLY" | sort | tail -n1 || true)"
+fi
 [[ -n "$latest" ]] || die "no daily backups found to restore-test"
 
 enc="$WORK/$latest"
-dump="$WORK/restore.dump"
+dump="$WORK/${latest%.age}"
+sha="$WORK/${latest%.age}.sha256"
 rclone copyto "$(remote_path daily "$latest")" "$enc"
+rclone copyto "$(remote_path daily "${latest%.age}.sha256")" "$sha" \
+  || die "sha256 sidecar is missing or empty"
 [[ -s "$enc" ]] || die "downloaded backup is empty"
+[[ -s "$sha" ]] || die "sha256 sidecar is missing or empty"
 
 log "decrypting (identity path not logged)"
 age -d -i "$IDENTITY" -o "$dump" -- "$enc"
 [[ -s "$dump" ]] || die "decrypt produced an empty dump"
 rm -f "$enc"
+
+if ! (cd "$WORK" && sha256sum -c -- "$(basename "$sha")"); then
+  die "sha256 sidecar does not match decrypted dump"
+fi
 
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
 

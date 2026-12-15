@@ -1,0 +1,119 @@
+#!/usr/bin/env bats
+# Behaviour contract for deploy/backup/install.sh (PATH shims; fake uid 0).
+
+load helpers
+
+setup() {
+  install_test_setup
+  INSTALL_SH="$(backup_scripts_dir)/install.sh"
+}
+
+teardown() {
+  backup_test_teardown
+}
+
+@test "install.sh as root invokes apt-get with DEBIAN_FRONTEND set when age is missing" {
+  run "$INSTALL_SH"
+  echo "$output"
+  echo "--- apt-get log ---"
+  cat "$APT_GET_STUB_LOG"
+
+  grep -Eq 'argv:.*install -y age' "$APT_GET_STUB_LOG"
+  awk '
+    /^DEBIAN_FRONTEND=/ { fe = $0 }
+    /argv:.*install -y (age|rclone)/ {
+      if (fe !~ /DEBIAN_FRONTEND=noninteractive/) {
+        print "apt-get install without DEBIAN_FRONTEND=noninteractive: " $0 > "/dev/stderr"
+        exit 1
+      }
+    }
+  ' "$APT_GET_STUB_LOG"
+}
+
+@test "install.sh as root exits non-zero if age is still missing after apt-get" {
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"[swag-backup-install] ERROR: age is not on PATH after installing package age"* ]]
+}
+
+@test "install.sh as root exits non-zero if rclone is still missing after apt-get" {
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$TEST_ROOT/bin/age"
+  chmod +x "$TEST_ROOT/bin/age"
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"[swag-backup-install] ERROR: rclone is not on PATH after installing package rclone"* ]]
+}
+
+@test "install.sh exits non-zero when apt-get install fails" {
+  # Stub creates age/rclone on PATH then exits 1 so `apt-get … || true` cannot hide it.
+  export APT_GET_STUB_FAIL=install
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [ -x "$TEST_ROOT/bin/age" ]
+}
+
+@test "install.sh exits non-zero when apt-get update fails" {
+  export APT_GET_STUB_FAIL=update
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [ ! -e "$TEST_ROOT/bin/age" ]
+}
+
+@test "install.sh exits non-zero when apt-get update fails after planting the binary" {
+  export APT_GET_STUB_FAIL=update-plant
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [ -x "$TEST_ROOT/bin/age" ]
+}
+
+@test "install.sh uses SWAG_BACKUP_DIR for the local dump directory" {
+  install_provide_tools
+  export SWAG_BACKUP_DIR="$TEST_ROOT/dumps-from-install"
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ -d "$SWAG_BACKUP_DIR" ]
+}
+
+@test "install.sh validates sudoers with visudo -cf on a temp file before installing it" {
+  install_provide_tools
+  export SWAG_BACKUP_DIR="$TEST_ROOT/dumps-from-install"
+  run "$INSTALL_SH"
+  echo "$output"
+  echo "--- visudo log ---"
+  cat "$VISUDO_STUB_LOG"
+  [ "$status" -eq 0 ]
+  grep -q -- '-cf' "$VISUDO_STUB_LOG"
+  grep -q 'dest_exists=no' "$VISUDO_STUB_LOG"
+  ! grep -F -- "$SWAG_BACKUP_SUDOERS_FILE" "$VISUDO_STUB_LOG"
+  [ -f "$SWAG_BACKUP_SUDOERS_FILE" ]
+}
+
+@test "install.sh does not install sudoers if visudo -cf fails" {
+  install_provide_tools
+  export SWAG_BACKUP_DIR="$TEST_ROOT/dumps-from-install"
+  export VISUDO_STUB_FAIL=1
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  grep -q -- '-cf' "$VISUDO_STUB_LOG"
+  [ ! -f "$SWAG_BACKUP_SUDOERS_FILE" ]
+}
+
+@test "sudoers allows only --ship-existing and dumps under SWAG_BACKUP_DIR" {
+  install_provide_tools
+  export SWAG_BACKUP_DIR="$TEST_ROOT/dumps-from-install"
+  run "$INSTALL_SH"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ -f "$SWAG_BACKUP_SUDOERS_FILE" ]
+  cat "$SWAG_BACKUP_SUDOERS_FILE"
+  grep -F -q -- "$SWAG_BACKUP_INSTALL_DIR/backup.sh --ship-existing" "$SWAG_BACKUP_SUDOERS_FILE"
+  grep -F -q -- "$SWAG_BACKUP_INSTALL_DIR/backup.sh $SWAG_BACKUP_DIR/swag-*.dump" "$SWAG_BACKUP_SUDOERS_FILE"
+  ! grep -E 'backup\.sh[[:space:]]*$' "$SWAG_BACKUP_SUDOERS_FILE"
+}
