@@ -132,7 +132,7 @@ Uploads each valid `/opt/crosswithswag-backups/swag-*.dump` to `predeploy/` exac
 
 ### Temporary deploy escape hatch
 
-If `/etc/crosswithswag/backup/r2.env` is **absent** (or the R2 keys are still empty), `deploy-prod.sh` logs a loud `WARNING` and **continues**. Production deploys keep working until the keys are installed. Once `r2.env` has all three keys, an upload failure **stops the deploy before the api container is recreated**.
+If `/etc/crosswithswag/backup/r2.env` is **absent** (or the R2 keys are still empty), `deploy-prod.sh` logs a loud `WARNING` and **continues**. Production deploys keep working until the keys are installed. Once `r2.env` has all three keys, an upload failure **stops the deploy before the api container is recreated**. `deploy-prod.sh` uses `--ship-existing`, which fails closed if an older unrelated dump in `BACKUP_DIR` fails to upload.
 
 ## Manual restore
 

@@ -113,9 +113,13 @@ teardown() {
   [ "$status" -eq 0 ]
   [ -f "$SWAG_BACKUP_SUDOERS_FILE" ]
   cat "$SWAG_BACKUP_SUDOERS_FILE"
-  grep -F -q -- "$SWAG_BACKUP_INSTALL_DIR/backup.sh --ship-existing" "$SWAG_BACKUP_SUDOERS_FILE"
-  ! grep -F -q 'swag-*.dump' "$SWAG_BACKUP_SUDOERS_FILE"
-  ! grep -E -q 'backup\.sh[[:space:]]*$' "$SWAG_BACKUP_SUDOERS_FILE"
+  # Exact-content: bats `! grep` never fails unless it is the last line (`set -e`
+  # ignores negated commands), so a bare backup.sh / NOPASSWD: ALL / wildcard
+  # extra rule would still pass. Non-comment, non-blank lines must be only:
+  #   deploy ALL=(root) NOPASSWD: <DEST>/backup.sh --ship-existing
+  expected="${SWAG_BACKUP_DEPLOY_USER:-deploy} ALL=(root) NOPASSWD: ${SWAG_BACKUP_INSTALL_DIR}/backup.sh --ship-existing"
+  rules="$(awk '/^[[:space:]]*($|#)/ { next } { print }' "$SWAG_BACKUP_SUDOERS_FILE")"
+  [ "$rules" = "$expected" ]
 
   # sudo-rs / visudo-rs reject wildcards in command arguments. Assert no glob
   # metacharacters on non-comment rule lines so GNU visudo cannot hide this.
@@ -127,6 +131,11 @@ teardown() {
     }
     END { exit err+0 }
   ' "$SWAG_BACKUP_SUDOERS_FILE"
+
+  run grep -F -q 'swag-*.dump' "$SWAG_BACKUP_SUDOERS_FILE"
+  [ "$status" -ne 0 ]
+  run grep -E -q 'backup\.sh[[:space:]]*$' "$SWAG_BACKUP_SUDOERS_FILE"
+  [ "$status" -ne 0 ]
 
   orig_visudo=""
   if [[ -n "${SWAG_BACKUP_TEST_ORIG_PATH:-}" ]]; then
