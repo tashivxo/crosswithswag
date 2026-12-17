@@ -75,10 +75,11 @@ if [[ -d "$SYSTEMD_DIR" ]]; then
   fi
 fi
 
-# Let the deploy user ship a dump as root so r2.env can stay mode 600.
+# Let the deploy user ship leftover dumps as root so r2.env can stay mode 600.
 # Validate the temp file before installing it; a bad drop-in in sudoers.d is live immediately.
-# The dump-path glob is not a sandbox (`*` matches `/` and spaces); backup.sh
-# realpath-checks the argument.
+# Only `--ship-existing` is permitted. sudo-rs / visudo-rs reject wildcards in
+# command arguments, so a `$BACKUP_DIR/swag-*.dump` rule cannot be installed.
+# Nothing in deploy/ or .github/workflows/ needs `sudo backup.sh <path>`.
 cleanup_sudoers_tmp() { rm -f "${SUDOERS_TMP:-}"; }
 if [[ -d "$(dirname "$SUDOERS_FILE")" ]]; then
   command -v visudo >/dev/null 2>&1 || {
@@ -90,7 +91,6 @@ if [[ -d "$(dirname "$SUDOERS_FILE")" ]]; then
   {
     printf '%s\n' "# Managed by deploy/backup/install.sh — deploy may ship dumps without reading r2.env"
     printf '%s\n' "${DEPLOY_USER} ALL=(root) NOPASSWD: ${DEST}/backup.sh --ship-existing"
-    printf '%s\n' "${DEPLOY_USER} ALL=(root) NOPASSWD: ${DEST}/backup.sh ${BACKUP_DIR}/swag-*.dump"
   } >"$SUDOERS_TMP"
   visudo -cf "$SUDOERS_TMP" >/dev/null
   run install -m 440 "$SUDOERS_TMP" "$SUDOERS_FILE"

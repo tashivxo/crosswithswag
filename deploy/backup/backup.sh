@@ -120,7 +120,8 @@ nightly() {
   log "nightly backup shipped (${prefixes[*]})"
 }
 
-# Sudoers `swag-*.dump` is not a sandbox (`*` matches `/` and spaces). Require a
+# An explicit dump path is not a sandbox even if a caller globs `swag-*.dump`
+# (`*` matches `/` and spaces). Sudoers only permits `--ship-existing`. Require a
 # regular file (not a symlink/dir) then resolve and require it directly under BACKUP_DIR.
 # Prints the resolved path (0), a reason (1), or nothing for a quiet empty skip (2).
 inspect_dump_candidate() {

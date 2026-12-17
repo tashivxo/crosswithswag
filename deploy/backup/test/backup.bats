@@ -592,7 +592,7 @@ EOF
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"[swag-backup] WARNING:"*"hashsum"* ]]
-  [[ "$output" == *"[swag-backup] WARNING:"*"lsjson"* ]]
+  [[ "$output" == *"[swag-backup] WARNING: rclone lsjson --hash errored"* ]]
   [[ "$output" == *"[swag-backup] upload verify mode: size"* ]]
   [[ "$output" != *"not multipart"* ]]
   assert_rclone_dest daily

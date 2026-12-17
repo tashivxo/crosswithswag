@@ -51,6 +51,12 @@ run_prod_dry() {
   [ "$ship_line" -lt "$rec_line" ]
 }
 
+@test "deploy-prod.sh sudo of installed backup.sh uses --ship-existing, not a dump path" {
+  grep -F -q 'sudo -n "$INSTALLED_BACKUP_SH" --ship-existing' "$PROD_SH"
+  ! grep -E 'sudo[[:space:]].*INSTALLED_BACKUP_SH.*BACKUP_FILE' "$PROD_SH"
+  ! grep -E 'sudo[[:space:]].*backup\.sh[[:space:]]+"?\$' "$PROD_SH"
+}
+
 @test "deploy-prod.sh fail-closes: ship happens before prepare_worktree and api recreate" {
   # Static order on the script itself so a live (non-DRY_RUN) failure cannot recreate api.
   awk '
