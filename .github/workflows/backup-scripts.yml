@@ -31,8 +31,8 @@ jobs:
       - name: shellcheck
         run: |
           shopt -s nullglob
-          (cd deploy/backup && shellcheck -x ./*.sh)
-          shellcheck -x deploy/backup/test/helpers.bash deploy/backup/test/stubs/*
+          (cd deploy/backup && shellcheck -x -S style ./*.sh)
+          shellcheck -x -S style deploy/backup/test/helpers.bash deploy/backup/test/stubs/*
 
       - name: bats
         run: bats deploy/backup/test/*.bats

@@ -75,21 +75,29 @@ skip_if_r2_unconfigured() {
 }
 
 # Load R2 credentials into rclone env vars only. Never writes a config that contains secrets.
+# Flags are bound to SWAG_BACKUP_R2_REMOTE (default r2), not a hardcoded name.
 export_rclone_env() {
   set +x
   r2_credentials_ready || die "R2 credentials are not ready"
-  local account key secret
+  local account key secret prefix
+  [[ -n "$REMOTE_NAME" ]] || die "SWAG_BACKUP_R2_REMOTE is empty"
+  prefix="$(printf '%s' "$REMOTE_NAME" | tr '[:lower:]' '[:upper:]')"
+  [[ "$prefix" =~ ^[A-Z0-9_]+$ ]] || die "invalid rclone remote name: ${REMOTE_NAME}"
   account="$(r2_env_get R2_ACCOUNT_ID)"
   key="$(r2_env_get R2_ACCESS_KEY_ID)"
   secret="$(r2_env_get R2_SECRET_ACCESS_KEY)"
-  export RCLONE_CONFIG_R2_TYPE=s3
-  export RCLONE_CONFIG_R2_PROVIDER=Cloudflare
-  export RCLONE_CONFIG_R2_ACCESS_KEY_ID="$key"
-  export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$secret"
-  export RCLONE_CONFIG_R2_ENDPOINT="https://${account}.r2.cloudflarestorage.com"
-  export RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
-  export RCLONE_CONFIG_R2_ACL=private
-  unset account key secret
+  export "RCLONE_CONFIG_${prefix}_TYPE=s3"
+  export "RCLONE_CONFIG_${prefix}_PROVIDER=Cloudflare"
+  export "RCLONE_CONFIG_${prefix}_ACCESS_KEY_ID=$key"
+  export "RCLONE_CONFIG_${prefix}_SECRET_ACCESS_KEY=$secret"
+  export "RCLONE_CONFIG_${prefix}_ENDPOINT=https://${account}.r2.cloudflarestorage.com"
+  export "RCLONE_CONFIG_${prefix}_NO_CHECK_BUCKET=true"
+  # rclone 1.60 HEADs the new object with ?versionId= after PUT; R2 does not
+  # implement object versioning and returns 501 NotImplemented. The upload
+  # already succeeded, so the retry looks like a pass. Skip that HEAD.
+  export "RCLONE_CONFIG_${prefix}_NO_HEAD=true"
+  export "RCLONE_CONFIG_${prefix}_ACL=private"
+  unset account key secret prefix
 }
 
 acquire_lock() {
@@ -125,13 +133,48 @@ remote_path() {
   printf '%s:%s/%s/%s' "$REMOTE_NAME" "$BUCKET" "$prefix" "$name"
 }
 
-# copyto + size verify. Destination is the rclone remote path (no secrets).
+# copyto + integrity verify. Single-part R2 objects have an MD5 ETag; multipart
+# uploads do not, so those fall back to size. Destination is the rclone remote
+# path (no secrets). Logs which verify mode ran. Warns when hashsum or
+# lsjson --hash errors. rclone 1.60.1 lsjson never returns ETag, so size
+# fallback does not warn about multipart vs single-part ETags.
 upload_and_verify() {
   set +x
   local src="$1" dest="$2"
-  local local_size remote_size
+  local local_size remote_size local_md5 remote_md5 hash_line listing=""
+  local hashsum_rc=0 lsjson_rc=0
   [[ -s "$src" ]] || die "refusing to upload empty file"
   rclone copyto "$src" "$dest"
+
+  remote_md5=""
+  hash_line="$(rclone hashsum MD5 "$dest")" || hashsum_rc=$?
+  if [[ "$hashsum_rc" -ne 0 ]]; then
+    warn "rclone hashsum MD5 errored (exit ${hashsum_rc})"
+  fi
+  remote_md5="$(printf '%s\n' "$hash_line" | awk 'NF {print $1; exit}')"
+  if [[ ! "$remote_md5" =~ ^[0-9a-fA-F]{32}$ ]]; then
+    remote_md5=""
+    listing="$(rclone lsjson --hash "$dest")" || lsjson_rc=$?
+    if [[ "$lsjson_rc" -ne 0 ]]; then
+      warn "rclone lsjson --hash errored (exit ${lsjson_rc})"
+      listing=""
+    fi
+    # rclone lsjson --hash writes lowercase "md5"; match case-insensitively.
+    remote_md5="$(printf '%s\n' "$listing" | tr '[:upper:]' '[:lower:]' | sed -n 's/.*"md5":[[:space:]]*"\([0-9a-f]\{32\}\)".*/\1/p' | head -n1)"
+  fi
+  if [[ "$remote_md5" =~ ^[0-9a-fA-F]{32}$ ]]; then
+    local_md5="$(md5sum -- "$src" | awk '{print $1}')"
+    remote_md5="$(printf '%s' "$remote_md5" | tr 'A-F' 'a-f')"
+    local_md5="$(printf '%s' "$local_md5" | tr 'A-F' 'a-f')"
+    if [[ "$local_md5" != "$remote_md5" ]]; then
+      die "upload verify failed (md5 mismatch)"
+    fi
+    log "upload verify mode: md5"
+    return 0
+  fi
+
+  log "upload verify mode: size"
+
   local_size="$(wc -c <"$src" | tr -d ' ')"
   remote_size="$(rclone lsjson "$dest" | sed -n 's/.*"Size":[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n1)"
   if [[ -z "$remote_size" || "$remote_size" != "$local_size" ]]; then
