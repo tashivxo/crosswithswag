@@ -51,17 +51,18 @@ INSTALLED_BACKUP_SH=/usr/local/lib/crosswithswag/backup/backup.sh
 if [ "$DRY_RUN" = "1" ]; then
   if [ -f "$R2_ENV" ]; then
     log "shipping off-site backup of $BACKUP_FILE"
-    printf '+ %s %s\n' "$BACKUP_SH" "$BACKUP_FILE"
+    printf '+ sudo -n %s --ship-existing\n' "$INSTALLED_BACKUP_SH"
   else
     log "WARNING: $R2_ENV is absent; skipping off-site R2 backup (temporary escape hatch until keys are installed). Deploy will continue."
   fi
 elif [ -x "$INSTALLED_BACKUP_SH" ]; then
   log "shipping off-site backup of $BACKUP_FILE"
-  sudo -n "$INSTALLED_BACKUP_SH" "$BACKUP_FILE" ||
+  # sudo-rs rejects dump-path globs; sudoers allows only --ship-existing.
+  sudo -n "$INSTALLED_BACKUP_SH" --ship-existing ||
     die "off-site backup failed; aborting before api recreate"
 elif [ -f "$R2_ENV" ]; then
   log "shipping off-site backup of $BACKUP_FILE"
-  "$BACKUP_SH" "$BACKUP_FILE" || die "off-site backup failed; aborting before api recreate"
+  "$BACKUP_SH" --ship-existing || die "off-site backup failed; aborting before api recreate"
 else
   log "WARNING: $R2_ENV is absent; skipping off-site R2 backup (temporary escape hatch until keys are installed). Deploy will continue."
 fi
