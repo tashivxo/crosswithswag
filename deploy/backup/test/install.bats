@@ -105,7 +105,7 @@ teardown() {
   [ ! -f "$SWAG_BACKUP_SUDOERS_FILE" ]
 }
 
-@test "sudoers allows only --ship-existing and dumps under SWAG_BACKUP_DIR" {
+@test "generated sudoers allows only --ship-existing and is sudo-rs compatible" {
   install_provide_tools
   export SWAG_BACKUP_DIR="$TEST_ROOT/dumps-from-install"
   run "$INSTALL_SH"
@@ -114,6 +114,30 @@ teardown() {
   [ -f "$SWAG_BACKUP_SUDOERS_FILE" ]
   cat "$SWAG_BACKUP_SUDOERS_FILE"
   grep -F -q -- "$SWAG_BACKUP_INSTALL_DIR/backup.sh --ship-existing" "$SWAG_BACKUP_SUDOERS_FILE"
-  grep -F -q -- "$SWAG_BACKUP_INSTALL_DIR/backup.sh $SWAG_BACKUP_DIR/swag-*.dump" "$SWAG_BACKUP_SUDOERS_FILE"
-  ! grep -E 'backup\.sh[[:space:]]*$' "$SWAG_BACKUP_SUDOERS_FILE"
+  ! grep -F -q 'swag-*.dump' "$SWAG_BACKUP_SUDOERS_FILE"
+  ! grep -E -q 'backup\.sh[[:space:]]*$' "$SWAG_BACKUP_SUDOERS_FILE"
+
+  # sudo-rs / visudo-rs reject wildcards in command arguments. Assert no glob
+  # metacharacters on non-comment rule lines so GNU visudo cannot hide this.
+  awk '
+    /^[[:space:]]*($|#)/ { next }
+    index($0, "*") || index($0, "?") || index($0, "[") {
+      print "wildcard on sudoers rule line: " $0 > "/dev/stderr"
+      err = 1
+    }
+    END { exit err+0 }
+  ' "$SWAG_BACKUP_SUDOERS_FILE"
+
+  orig_visudo=""
+  if [[ -n "${SWAG_BACKUP_TEST_ORIG_PATH:-}" ]]; then
+    orig_visudo="$(PATH="$SWAG_BACKUP_TEST_ORIG_PATH" command -v visudo || true)"
+  fi
+  if [[ -z "$orig_visudo" || "$orig_visudo" == "$TEST_ROOT/bin/visudo" ]]; then
+    orig_visudo="$(command -v visudo || true)"
+  fi
+  if [[ -n "$orig_visudo" && "$orig_visudo" != "$TEST_ROOT/bin/visudo" ]]; then
+    run "$orig_visudo" -cf "$SWAG_BACKUP_SUDOERS_FILE"
+    echo "real visudo ($orig_visudo): status=$status output=$output"
+    [ "$status" -eq 0 ]
+  fi
 }
